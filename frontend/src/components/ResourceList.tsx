@@ -1,11 +1,21 @@
 import { CONTENT_TYPE_LABELS } from '../api';
 import { tagButtonStyle } from '../styles';
-import type { CategoryItem, ResourceItem, ReviewStatus } from '../types';
+import type {
+  BookmarkCounts,
+  BookmarkFilter,
+  BookmarkStatus,
+  CategoryItem,
+  ResourceItem,
+  ReviewStatus,
+} from '../types';
 import { StarRatingControl } from './StarRatingControl';
 
 interface ResourceListProps {
   reviewStatusTab: ReviewStatus;
   onBackToPublished: () => void;
+  bookmarkFilter: BookmarkFilter;
+  bookmarkCounts: BookmarkCounts;
+  onChangeBookmarkFilter: (filter: BookmarkFilter) => void;
   selectedCategory: CategoryItem | null;
   selectedTag: string | null;
   appliedQuery: string;
@@ -16,10 +26,13 @@ interface ResourceListProps {
   onChangeSort: (sort: 'latest' | 'rating') => void;
   currentUserId: number | null;
   ratingLoadingId: number | null;
+  bookmarkLoadingId: number | null;
   approvingId: number | null;
   onCardTagClick: (tag: string) => void;
   onRateResource: (resourceId: number, score: number) => void;
   onClearRating: (resourceId: number) => void;
+  onUpsertBookmark: (resourceId: number, status: BookmarkStatus, note: string) => Promise<void>;
+  onRemoveBookmark: (resourceId: number) => Promise<void>;
   onOpenModal: (item: ResourceItem) => void;
   onApproveResource: (id: number) => void;
   onEditResource: (item: ResourceItem) => void;
@@ -29,6 +42,9 @@ interface ResourceListProps {
 export function ResourceList({
   reviewStatusTab,
   onBackToPublished,
+  bookmarkFilter,
+  bookmarkCounts,
+  onChangeBookmarkFilter,
   selectedCategory,
   selectedTag,
   appliedQuery,
@@ -39,10 +55,13 @@ export function ResourceList({
   onChangeSort,
   currentUserId,
   ratingLoadingId,
+  bookmarkLoadingId,
   approvingId,
   onCardTagClick,
   onRateResource,
   onClearRating,
+  onUpsertBookmark,
+  onRemoveBookmark,
   onOpenModal,
   onApproveResource,
   onEditResource,
@@ -50,6 +69,46 @@ export function ResourceList({
 }: ResourceListProps) {
   return (
     <section>
+      {bookmarkFilter !== 'none' && (
+        <div style={{ padding: '12px 16px', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '10px', marginBottom: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '13px', fontWeight: 600, color: '#065f46' }}>我的收藏清单：</span>
+            {(
+              [
+                { key: 'all', label: `全部（${bookmarkCounts.total}）` },
+                { key: 'to_read', label: `想看（${bookmarkCounts.to_read}）` },
+                { key: 'done', label: `已读·已实践（${bookmarkCounts.done}）` },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => onChangeBookmarkFilter(tab.key)}
+                style={{
+                  fontSize: '12px',
+                  padding: '4px 10px',
+                  borderRadius: '999px',
+                  cursor: 'pointer',
+                  border: bookmarkFilter === tab.key ? '1px solid #059669' : '1px solid #a7f3d0',
+                  backgroundColor: bookmarkFilter === tab.key ? '#059669' : '#fff',
+                  color: bookmarkFilter === tab.key ? '#fff' : '#065f46',
+                  fontWeight: bookmarkFilter === tab.key ? 600 : 400,
+                }}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => onChangeBookmarkFilter('none')}
+            style={{ fontSize: '12px', padding: '5px 10px', borderRadius: '6px', border: '1px solid #059669', backgroundColor: '#fff', color: '#047857', cursor: 'pointer' }}
+          >
+            返回全部精选
+          </button>
+        </div>
+      )}
+
       {reviewStatusTab === 'pending_review' && (
         <div style={{ padding: '12px 16px', backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px', marginBottom: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
           <div style={{ fontSize: '13px', color: '#92400e' }}>
@@ -67,7 +126,11 @@ export function ResourceList({
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '14px' }}>
         <h2 style={{ fontSize: '16px', fontWeight: '600', margin: 0 }}>
-          {reviewStatusTab === 'pending_review' ? '待核验队列 · ' : ''}
+          {bookmarkFilter !== 'none'
+            ? '我的收藏清单 · '
+            : reviewStatusTab === 'pending_review'
+              ? '待核验队列 · '
+              : ''}
           {selectedCategory ? selectedCategory.name : '全部大类'}
           {selectedTag ? ` / #${selectedTag}` : ''}
           （{loading ? '加载中...' : resources.length}）
@@ -146,6 +209,59 @@ export function ResourceList({
                     </button>
                   ))}
                 </div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                    {item.bookmark_status === null ? (
+                      <button
+                        type="button"
+                        disabled={bookmarkLoadingId === item.id || currentUserId === null}
+                        onClick={() => onUpsertBookmark(item.id, 'to_read', item.bookmark_note)}
+                        style={{ fontSize: '12px', padding: '3px 9px', borderRadius: '6px', border: '1px solid #cbd5e1', backgroundColor: '#fff', color: '#475569', cursor: 'pointer' }}
+                      >
+                        + 收藏想看
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          disabled={bookmarkLoadingId === item.id || currentUserId === null}
+                          onClick={() =>
+                            onUpsertBookmark(
+                              item.id,
+                              item.bookmark_status === 'done' ? 'to_read' : 'done',
+                              item.bookmark_note
+                            )
+                          }
+                          style={{
+                            fontSize: '12px',
+                            padding: '3px 9px',
+                            borderRadius: '6px',
+                            cursor: 'pointer',
+                            fontWeight: 600,
+                            border: item.bookmark_status === 'done' ? '1px solid #86efac' : '1px solid #93c5fd',
+                            backgroundColor: item.bookmark_status === 'done' ? '#dcfce7' : '#eff6ff',
+                            color: item.bookmark_status === 'done' ? '#166534' : '#1d4ed8',
+                          }}
+                        >
+                          {item.bookmark_status === 'done' ? '✅ 已读·已实践' : '📌 想看 · 点此打卡'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={bookmarkLoadingId === item.id || currentUserId === null}
+                          onClick={() => onRemoveBookmark(item.id)}
+                          style={{ fontSize: '11px', color: '#64748b', background: 'none', border: 'none', cursor: 'pointer', padding: '0 2px', textDecoration: 'underline' }}
+                        >
+                          取消收藏
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+                {item.bookmark_note && (
+                  <div style={{ marginBottom: '8px', padding: '6px 10px', backgroundColor: '#f0fdf4', borderLeft: '3px solid #10b981', borderRadius: '4px', fontSize: '12px', color: '#065f46' }}>
+                    实践笔记：{item.bookmark_note}
+                  </div>
+                )}
                 <div style={{ marginBottom: '10px', padding: '8px 10px', backgroundColor: '#f8fafc', borderRadius: '8px' }}>
                   <StarRatingControl
                     item={item}

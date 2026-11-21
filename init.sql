@@ -69,3 +69,14 @@ CREATE TABLE IF NOT EXISTS comments (
     content TEXT NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+-- 9. 个人收藏与实践闭环表：想看 (to_read) / 已读已实践 (done) + 个人实践笔记
+CREATE TABLE IF NOT EXISTS user_bookmarks (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    resource_id INTEGER NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+    status VARCHAR(20) NOT NULL DEFAULT 'to_read' CHECK (status IN ('to_read', 'done')),
+    note TEXT NOT NULL DEFAULT '',
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (user_id, resource_id)
+);

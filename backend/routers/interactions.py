@@ -3,9 +3,40 @@ from typing import List, Optional
 from fastapi import APIRouter, HTTPException
 
 from db import get_db_connection
-from schemas import CommentCreateRequest, CommentItem, RatingSummary, RatingUpsertRequest
+from schemas import (
+    ALLOWED_BOOKMARK_STATUSES,
+    BookmarkCounts,
+    BookmarkSummary,
+    BookmarkUpsertRequest,
+    CommentCreateRequest,
+    CommentItem,
+    RatingSummary,
+    RatingUpsertRequest,
+)
 
 router = APIRouter()
+
+
+def fetch_bookmark_summary(cur, resource_id: int, user_id: Optional[int]) -> BookmarkSummary:
+    if user_id is None:
+        return BookmarkSummary(resource_id=resource_id)
+    cur.execute(
+        """
+        SELECT status, COALESCE(note, ''), updated_at
+        FROM user_bookmarks
+        WHERE resource_id = %s AND user_id = %s
+        """,
+        (resource_id, user_id),
+    )
+    row = cur.fetchone()
+    if not row:
+        return BookmarkSummary(resource_id=resource_id)
+    return BookmarkSummary(
+        resource_id=resource_id,
+        bookmark_status=row[0],
+        bookmark_note=row[1],
+        bookmark_updated_at=row[2].strftime("%Y-%m-%d %H:%M") if row[2] else None,
+    )
 
 
 def fetch_rating_summary(cur, resource_id: int, user_id: Optional[int]) -> RatingSummary:
@@ -165,3 +196,72 @@ def delete_comment(comment_id: int, user_id: Optional[int] = None):
             cur.execute("DELETE FROM comments WHERE id = %s", (comment_id,))
         conn.commit()
     return {"message": "评论已删除", "id": comment_id}
+
+
+@router.get("/api/bookmarks/summary", response_model=BookmarkCounts)
+def get_bookmark_counts(user_id: Optional[int] = None):
+    if user_id is None:
+        return BookmarkCounts(total=0, to_read=0, done=0)
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT
+                    COUNT(*) AS total,
+                    COUNT(*) FILTER (WHERE status = 'to_read') AS to_read,
+                    COUNT(*) FILTER (WHERE status = 'done') AS done
+                FROM user_bookmarks
+                WHERE user_id = %s
+                """,
+                (user_id,),
+            )
+            row = cur.fetchone()
+    return BookmarkCounts(total=row[0], to_read=row[1], done=row[2])
+
+
+@router.put("/api/resources/{resource_id}/bookmark", response_model=BookmarkSummary)
+def upsert_bookmark(resource_id: int, req: BookmarkUpsertRequest):
+    if req.status not in ALLOWED_BOOKMARK_STATUSES:
+        raise HTTPException(status_code=400, detail="收藏状态必须是 to_read（想看）或 done（已读/已实践）")
+    clean_note = req.note.strip()
+
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM resources WHERE id = %s", (resource_id,))
+            if not cur.fetchone():
+                raise HTTPException(status_code=404, detail="未找到该内容")
+            cur.execute("SELECT 1 FROM users WHERE id = %s", (req.user_id,))
+            if not cur.fetchone():
+                raise HTTPException(status_code=404, detail="未找到该用户")
+
+            cur.execute(
+                """
+                INSERT INTO user_bookmarks (user_id, resource_id, status, note)
+                VALUES (%s, %s, %s, %s)
+                ON CONFLICT (user_id, resource_id)
+                DO UPDATE SET
+                    status = EXCLUDED.status,
+                    note = EXCLUDED.note,
+                    updated_at = CURRENT_TIMESTAMP
+                """,
+                (req.user_id, resource_id, req.status, clean_note),
+            )
+            summary = fetch_bookmark_summary(cur, resource_id, req.user_id)
+        conn.commit()
+    return summary
+
+
+@router.delete("/api/resources/{resource_id}/bookmark", response_model=BookmarkSummary)
+def delete_bookmark(resource_id: int, user_id: int):
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM resources WHERE id = %s", (resource_id,))
+            if not cur.fetchone():
+                raise HTTPException(status_code=404, detail="未找到该内容")
+            cur.execute(
+                "DELETE FROM user_bookmarks WHERE resource_id = %s AND user_id = %s",
+                (resource_id, user_id),
+            )
+            summary = fetch_bookmark_summary(cur, resource_id, user_id)
+        conn.commit()
+    return summary

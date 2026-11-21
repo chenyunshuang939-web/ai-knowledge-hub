@@ -331,3 +331,92 @@ def test_review_queue_approve_and_dilemma_recommend(client):
     published_after = [r["title"] for r in client.get("/api/resources").json()]
     assert "未核验工作流草稿：深度工作节奏" in published_after
 
+
+def test_single_resource_deeplink_and_user_bookmarks(client):
+    users = client.get("/api/users").json()
+    u1_id = users[0]["id"]
+    u2_id = client.post("/api/users", json={"username": "读者B"}).json()["id"]
+
+    # 创建两篇已发布资源（其中一篇带 3 标签 + 评分 + 评论，验证无 JOIN 放大）
+    r1 = client.post(
+        "/api/resources",
+        json={
+            "title": "单篇直达测试文章 A",
+            "content": "这是一篇用于验证单篇直达查询和个人实践闭环的详细正文内容。",
+            "tags": ["专注", "时间表", "效率"],
+            "verify_url": False,
+        },
+    ).json()
+    r2 = client.post(
+        "/api/resources",
+        json={
+            "title": "想看列表文章 B",
+            "content": "另一篇用于验证个人想看列表筛选与已读打卡状态切换的正文内容。",
+            "tags": ["阅读"],
+            "verify_url": False,
+        },
+    ).json()
+
+    # 1) 单篇直达接口 GET /api/resources/{id} 与 404 检查
+    single = client.get(f"/api/resources/{r1['id']}", params={"user_id": u1_id})
+    assert single.status_code == 200
+    assert single.json()["title"] == "单篇直达测试文章 A"
+    assert single.json()["bookmark_status"] is None
+    assert client.get("/api/resources/999999").status_code == 404
+
+    # 给 r1 加两条评分和两条评论，确认再叠加 bookmark 不会放大计数
+    client.put(f"/api/resources/{r1['id']}/rating", json={"user_id": u1_id, "score": 5})
+    client.put(f"/api/resources/{r1['id']}/rating", json={"user_id": u2_id, "score": 3})
+    client.post(f"/api/resources/{r1['id']}/comments", json={"user_id": u1_id, "content": "评论1"})
+    client.post(f"/api/resources/{r1['id']}/comments", json={"user_id": u2_id, "content": "评论2"})
+
+    # 2) 用户1 收藏 r2 为想看 (to_read)，收藏 r1 为已读已实践 (done) + 实践笔记
+    bm_bad = client.put(
+        f"/api/resources/{r1['id']}/bookmark",
+        json={"user_id": u1_id, "status": "invalid", "note": "x"},
+    )
+    assert bm_bad.status_code == 400
+
+    bm1 = client.put(
+        f"/api/resources/{r1['id']}/bookmark",
+        json={"user_id": u1_id, "status": "done", "note": "已用时间块实践两天，有效"},
+    )
+    assert bm1.status_code == 200
+    assert bm1.json()["bookmark_status"] == "done"
+    assert bm1.json()["bookmark_note"] == "已用时间块实践两天，有效"
+
+    bm2 = client.put(
+        f"/api/resources/{r2['id']}/bookmark",
+        json={"user_id": u1_id, "status": "to_read", "note": ""},
+    )
+    assert bm2.status_code == 200
+
+    # 3) 汇总统计、按状态筛选、用户隔离与计数一致性
+    summary_u1 = client.get("/api/bookmarks/summary", params={"user_id": u1_id}).json()
+    assert summary_u1 == {"total": 2, "to_read": 1, "done": 1}
+    summary_u2 = client.get("/api/bookmarks/summary", params={"user_id": u2_id}).json()
+    assert summary_u2 == {"total": 0, "to_read": 0, "done": 0}
+
+    done_rows = client.get("/api/resources", params={"user_id": u1_id, "bookmark": "done"}).json()
+    assert len(done_rows) == 1
+    assert done_rows[0]["id"] == r1["id"]
+    assert done_rows[0]["rating_count"] == 2
+    assert done_rows[0]["comment_count"] == 2
+    assert done_rows[0]["bookmark_note"] == "已用时间块实践两天，有效"
+
+    to_read_rows = client.get("/api/resources", params={"user_id": u1_id, "bookmark": "to_read"}).json()
+    assert [r["id"] for r in to_read_rows] == [r2["id"]]
+
+    u2_all = client.get("/api/resources", params={"user_id": u2_id, "bookmark": "all"}).json()
+    assert u2_all == []
+
+    # 4) 取消收藏后计数更新
+    del_bm = client.delete(f"/api/resources/{r1['id']}/bookmark", params={"user_id": u1_id})
+    assert del_bm.status_code == 200
+    assert del_bm.json()["bookmark_status"] is None
+    assert client.get("/api/bookmarks/summary", params={"user_id": u1_id}).json() == {
+        "total": 1,
+        "to_read": 1,
+        "done": 0,
+    }
+

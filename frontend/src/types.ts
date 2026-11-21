@@ -54,6 +54,21 @@ export interface CommentItem {
 
 export type ReviewStatus = 'published' | 'pending_review';
 export type CurationSource = 'manual' | 'workflow' | 'ai_draft';
+export type BookmarkStatus = 'to_read' | 'done';
+export type BookmarkFilter = 'none' | 'all' | 'to_read' | 'done';
+
+export interface BookmarkSummary {
+  resource_id: number;
+  bookmark_status: BookmarkStatus | null;
+  bookmark_note: string;
+  bookmark_updated_at: string | null;
+}
+
+export interface BookmarkCounts {
+  total: number;
+  to_read: number;
+  done: number;
+}
 
 export interface ResourceItem {
   id: number;
@@ -72,6 +87,9 @@ export interface ResourceItem {
   avg_score: number | null;
   my_score: number | null;
   comment_count: number;
+  bookmark_status: BookmarkStatus | null;
+  bookmark_note: string;
+  bookmark_updated_at: string | null;
 }
 
 export interface RecommendItem {

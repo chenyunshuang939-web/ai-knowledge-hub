@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
-import type { ReviewStatus, UserItem } from '../types';
+import type { BookmarkFilter, ReviewStatus, UserItem } from '../types';
 
 interface HeaderBarProps {
   reviewStatusTab: ReviewStatus;
   pendingCount: number;
   onToggleReviewTab: () => void;
+  bookmarkFilter: BookmarkFilter;
+  bookmarkTotal: number;
+  onToggleBookmarkTab: () => void;
   users: UserItem[];
   currentUserId: number | null;
   onSwitchUser: (userId: number) => void;
@@ -15,6 +18,9 @@ export function HeaderBar({
   reviewStatusTab,
   pendingCount,
   onToggleReviewTab,
+  bookmarkFilter,
+  bookmarkTotal,
+  onToggleBookmarkTab,
   users,
   currentUserId,
   onSwitchUser,
@@ -55,6 +61,22 @@ export function HeaderBar({
           知识精选 · 从一个具体问题开始
         </h1>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={onToggleBookmarkTab}
+            style={{
+              fontSize: '12px',
+              padding: '5px 10px',
+              borderRadius: '6px',
+              cursor: 'pointer',
+              border: bookmarkFilter !== 'none' ? '1px solid #059669' : '1px solid #cbd5e1',
+              backgroundColor: bookmarkFilter !== 'none' ? '#ecfdf5' : '#fff',
+              color: bookmarkFilter !== 'none' ? '#047857' : '#334155',
+              fontWeight: bookmarkFilter !== 'none' ? 600 : 500,
+            }}
+          >
+            {bookmarkFilter !== 'none' ? '← 返回全部精选' : `我的收藏清单（${bookmarkTotal}）`}
+          </button>
           <button
             type="button"
             onClick={onToggleReviewTab}

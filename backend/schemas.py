@@ -6,6 +6,7 @@ ALLOWED_CONTENT_TYPES = {"article", "answer", "video", "idea"}
 ALLOWED_DISPLAY_MODES = {"full_text", "link_only"}
 ALLOWED_REVIEW_STATUSES = {"published", "pending_review"}
 ALLOWED_CURATION_SOURCES = {"manual", "workflow", "ai_draft"}
+ALLOWED_BOOKMARK_STATUSES = {"to_read", "done"}
 
 
 class CategoryItem(BaseModel):
@@ -81,6 +82,25 @@ class CommentCreateRequest(BaseModel):
     content: str
 
 
+class BookmarkUpsertRequest(BaseModel):
+    user_id: int
+    status: str = "to_read"
+    note: str = ""
+
+
+class BookmarkSummary(BaseModel):
+    resource_id: int
+    bookmark_status: Optional[str] = None
+    bookmark_note: str = ""
+    bookmark_updated_at: Optional[str] = None
+
+
+class BookmarkCounts(BaseModel):
+    total: int
+    to_read: int
+    done: int
+
+
 class ResourceItem(BaseModel):
     id: int
     title: str
@@ -98,6 +118,9 @@ class ResourceItem(BaseModel):
     avg_score: Optional[float]
     my_score: Optional[int]
     comment_count: int
+    bookmark_status: Optional[str] = None
+    bookmark_note: str = ""
+    bookmark_updated_at: Optional[str] = None
 
 
 class ResourceCreateRequest(BaseModel):

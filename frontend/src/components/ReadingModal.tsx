@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CONTENT_TYPE_LABELS, requestJson } from '../api';
-import type { CommentItem, ResourceItem } from '../types';
+import type { BookmarkStatus, CommentItem, ResourceItem } from '../types';
+import { buildResourceShareUrl } from '../urlState';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { StarRatingControl } from './StarRatingControl';
 
@@ -8,12 +9,15 @@ interface ReadingModalProps {
   item: ResourceItem;
   currentUserId: number | null;
   ratingLoading: boolean;
+  bookmarkLoading: boolean;
   approving: boolean;
   onClose: () => void;
   onApprove: (id: number) => void;
   onEdit: (item: ResourceItem) => void;
   onRate: (resourceId: number, score: number) => void;
   onClearRating: (resourceId: number) => void;
+  onUpsertBookmark: (resourceId: number, status: BookmarkStatus, note: string) => Promise<void>;
+  onRemoveBookmark: (resourceId: number) => Promise<void>;
   onAdjustCommentCount: (resourceId: number, delta: number) => void;
 }
 
@@ -21,12 +25,15 @@ export function ReadingModal({
   item,
   currentUserId,
   ratingLoading,
+  bookmarkLoading,
   approving,
   onClose,
   onApprove,
   onEdit,
   onRate,
   onClearRating,
+  onUpsertBookmark,
+  onRemoveBookmark,
   onAdjustCommentCount,
 }: ReadingModalProps) {
   const [comments, setComments] = useState<CommentItem[]>([]);
@@ -34,6 +41,10 @@ export function ReadingModal({
   const [commentInput, setCommentInput] = useState('');
   const [submittingComment, setSubmittingComment] = useState(false);
   const [deletingCommentId, setDeletingCommentId] = useState<number | null>(null);
+
+  const [noteInput, setNoteInput] = useState(() => item.bookmark_note);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [bookmarkSavedNotice, setBookmarkSavedNotice] = useState('');
 
   const commentsLoading = loadedCommentsResourceId !== item.id;
 
@@ -96,6 +107,41 @@ export function ReadingModal({
     }
   };
 
+  const handleCopyShareLink = async () => {
+    const shareUrl = buildResourceShareUrl(item.id);
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      window.prompt('复制以下直达链接发给朋友：', shareUrl);
+    }
+  };
+
+  const handleBookmarkStatusClick = async (nextStatus: BookmarkStatus) => {
+    if (currentUserId === null) return;
+    setBookmarkSavedNotice('');
+    await onUpsertBookmark(item.id, nextStatus, noteInput);
+    setBookmarkSavedNotice(nextStatus === 'done' ? '已打卡为「已读·已实践」' : '已加入「想看清单」');
+  };
+
+  const handleBookmarkClearClick = async () => {
+    if (currentUserId === null) return;
+    setBookmarkSavedNotice('');
+    await onRemoveBookmark(item.id);
+    setNoteInput('');
+    setBookmarkSavedNotice('已从个人收藏移除');
+  };
+
+  const handleSaveNoteSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (currentUserId === null) return;
+    const targetStatus: BookmarkStatus = item.bookmark_status ?? 'done';
+    setBookmarkSavedNotice('');
+    await onUpsertBookmark(item.id, targetStatus, noteInput);
+    setBookmarkSavedNotice('个人实践笔记与状态已保存');
+  };
+
   return (
     <div
       onClick={onClose}
@@ -131,7 +177,14 @@ export function ReadingModal({
             收录时间：{item.created_at}
             {item.curation_source !== 'manual' && ` · 来源：${item.curation_source === 'workflow' ? '工作流采集' : 'AI 草稿'}`}
           </span>
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={handleCopyShareLink}
+              style={{ fontSize: '12px', color: copiedLink ? '#047857' : '#475569', background: copiedLink ? '#ecfdf5' : '#f1f5f9', border: 'none', borderRadius: '6px', padding: '4px 10px', cursor: 'pointer' }}
+            >
+              {copiedLink ? '✓ 已复制直达链接' : '复制直达链接'}
+            </button>
             {item.review_status === 'pending_review' && (
               <button
                 type="button"
@@ -199,6 +252,88 @@ export function ReadingModal({
             </a>
           </div>
         )}
+
+        {/* 个人收藏 / 已读打卡 / 实践笔记 */}
+        <div style={{ backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '10px', padding: '14px', marginBottom: '16px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+            <span style={{ fontSize: '13px', fontWeight: 600, color: '#065f46' }}>
+              个人收藏与实践打卡
+              {item.bookmark_updated_at && (
+                <span style={{ fontWeight: 400, fontSize: '11px', color: '#047857', marginLeft: '8px' }}>
+                  最近更新：{item.bookmark_updated_at}
+                </span>
+              )}
+            </span>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                disabled={bookmarkLoading || currentUserId === null}
+                onClick={() => handleBookmarkStatusClick('to_read')}
+                style={{
+                  fontSize: '12px',
+                  padding: '4px 10px',
+                  borderRadius: '6px',
+                  cursor: 'pointer',
+                  border: item.bookmark_status === 'to_read' ? '1px solid #2563eb' : '1px solid #cbd5e1',
+                  backgroundColor: item.bookmark_status === 'to_read' ? '#2563eb' : '#fff',
+                  color: item.bookmark_status === 'to_read' ? '#fff' : '#334155',
+                  fontWeight: item.bookmark_status === 'to_read' ? 600 : 400,
+                }}
+              >
+                📌 想看
+              </button>
+              <button
+                type="button"
+                disabled={bookmarkLoading || currentUserId === null}
+                onClick={() => handleBookmarkStatusClick('done')}
+                style={{
+                  fontSize: '12px',
+                  padding: '4px 10px',
+                  borderRadius: '6px',
+                  cursor: 'pointer',
+                  border: item.bookmark_status === 'done' ? '1px solid #059669' : '1px solid #cbd5e1',
+                  backgroundColor: item.bookmark_status === 'done' ? '#059669' : '#fff',
+                  color: item.bookmark_status === 'done' ? '#fff' : '#334155',
+                  fontWeight: item.bookmark_status === 'done' ? 600 : 400,
+                }}
+              >
+                ✅ 已读·已实践
+              </button>
+              {item.bookmark_status !== null && (
+                <button
+                  type="button"
+                  disabled={bookmarkLoading || currentUserId === null}
+                  onClick={handleBookmarkClearClick}
+                  style={{ fontSize: '12px', padding: '4px 8px', borderRadius: '6px', border: '1px solid #e2e8f0', backgroundColor: '#fff', color: '#64748b', cursor: 'pointer' }}
+                >
+                  取消收藏
+                </button>
+              )}
+            </div>
+          </div>
+
+          <form onSubmit={handleSaveNoteSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <textarea
+              rows={2}
+              value={noteInput}
+              onChange={(e) => setNoteInput(e.target.value)}
+              placeholder="个人实践笔记（仅自己可见，如：本周准备如何用到工作中、实践后踩了什么坑...）"
+              style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #bbf7d0', fontSize: '13px', resize: 'vertical', backgroundColor: '#fff' }}
+            />
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+              <button
+                type="submit"
+                disabled={bookmarkLoading || currentUserId === null}
+                style={{ fontSize: '12px', padding: '6px 12px', backgroundColor: '#059669', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 500 }}
+              >
+                {bookmarkLoading ? '保存中...' : '保存状态与笔记'}
+              </button>
+              {bookmarkSavedNotice && (
+                <span style={{ fontSize: '12px', color: '#047857' }}>{bookmarkSavedNotice}</span>
+              )}
+            </div>
+          </form>
+        </div>
 
         <div style={{ borderTop: '1px solid #e5e7eb', paddingTop: '14px', backgroundColor: '#f8fafc', padding: '12px 14px', borderRadius: '8px', marginBottom: '18px' }}>
           <StarRatingControl

@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useRef, useState } from 'react';
 import { requestJson, STORAGE_USER_KEY } from './api';
 import { CategoryTagNav } from './components/CategoryTagNav';
 import { DilemmaMatcher } from './components/DilemmaMatcher';
@@ -7,6 +7,10 @@ import { ReadingModal } from './components/ReadingModal';
 import { ResourceFormSection } from './components/ResourceFormSection';
 import { ResourceList } from './components/ResourceList';
 import type {
+  BookmarkCounts,
+  BookmarkFilter,
+  BookmarkStatus,
+  BookmarkSummary,
   CategoryItem,
   RatingSummary,
   ResourceItem,
@@ -14,8 +18,13 @@ import type {
   TagItem,
   UserItem,
 } from './types';
+import { buildUrlSearch, parseUrlState } from './urlState';
 
 export default function App() {
+  const [initialUrlState] = useState(() => parseUrlState());
+  const pendingDeepLinkRef = useRef<number | null>(initialUrlState.resourceId);
+  const skipNextPushRef = useRef(true);
+
   const [users, setUsers] = useState<UserItem[]>([]);
   const [currentUserId, setCurrentUserId] = useState<number | null>(() => {
     const saved = localStorage.getItem(STORAGE_USER_KEY);
@@ -27,13 +36,15 @@ export default function App() {
   const [tags, setTags] = useState<TagItem[]>([]);
   const [resources, setResources] = useState<ResourceItem[]>([]);
 
-  const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
-  const [selectedTag, setSelectedTag] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [appliedQuery, setAppliedQuery] = useState('');
-  const [sortBy, setSortBy] = useState<'latest' | 'rating'>('latest');
-  const [reviewStatusTab, setReviewStatusTab] = useState<ReviewStatus>('published');
+  const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(initialUrlState.categoryId);
+  const [selectedTag, setSelectedTag] = useState<string | null>(initialUrlState.tag);
+  const [searchQuery, setSearchQuery] = useState(initialUrlState.query);
+  const [appliedQuery, setAppliedQuery] = useState(initialUrlState.query);
+  const [sortBy, setSortBy] = useState<'latest' | 'rating'>(initialUrlState.sortBy);
+  const [reviewStatusTab, setReviewStatusTab] = useState<ReviewStatus>(initialUrlState.reviewStatusTab);
+  const [bookmarkFilter, setBookmarkFilter] = useState<BookmarkFilter>(initialUrlState.bookmarkFilter);
   const [pendingCount, setPendingCount] = useState(0);
+  const [bookmarkCounts, setBookmarkCounts] = useState<BookmarkCounts>({ total: 0, to_read: 0, done: 0 });
   const [approvingId, setApprovingId] = useState<number | null>(null);
 
   const [loading, setLoading] = useState(false);
@@ -43,6 +54,7 @@ export default function App() {
   const [editingResource, setEditingResource] = useState<ResourceItem | null>(null);
   const [selectedItem, setSelectedItem] = useState<ResourceItem | null>(null);
   const [ratingLoadingId, setRatingLoadingId] = useState<number | null>(null);
+  const [bookmarkLoadingId, setBookmarkLoadingId] = useState<number | null>(null);
 
   const fetchUsers = async (): Promise<number | null> => {
     const data = await requestJson<UserItem[]>('/users', undefined, '获取用户失败');
@@ -75,14 +87,28 @@ export default function App() {
     }
   };
 
+  const fetchBookmarkCounts = async (userId: number | null) => {
+    if (userId === null) {
+      setBookmarkCounts({ total: 0, to_read: 0, done: 0 });
+      return;
+    }
+    try {
+      const data = await requestJson<BookmarkCounts>(`/bookmarks/summary?user_id=${userId}`);
+      setBookmarkCounts(data);
+    } catch {
+      // ignore non-critical badge refresh errors
+    }
+  };
+
   const fetchResources = async (
     categoryId: number | null,
     tag: string | null,
     query: string,
     userId: number | null,
     sort: 'latest' | 'rating',
-    status: ReviewStatus
-  ) => {
+    status: ReviewStatus,
+    bmFilter: BookmarkFilter
+  ): Promise<ResourceItem[]> => {
     const params = new URLSearchParams();
     if (categoryId !== null) params.set('category_id', String(categoryId));
     if (tag) params.set('tag', tag);
@@ -90,10 +116,34 @@ export default function App() {
     if (userId !== null) params.set('user_id', String(userId));
     if (sort === 'rating') params.set('sort', 'rating');
     params.set('status', status);
+    if (bmFilter !== 'none') params.set('bookmark', bmFilter);
     const qs = params.toString();
     const data = await requestJson<ResourceItem[]>(`/resources${qs ? `?${qs}` : ''}`, undefined, '获取列表失败');
     setResources(data);
-    setSelectedItem((prev) => (prev ? data.find((d) => d.id === prev.id) ?? null : null));
+    return data;
+  };
+
+  const resolveDeepLinkIfNeeded = async (loadedItems: ResourceItem[], userId: number | null) => {
+    const targetId = pendingDeepLinkRef.current;
+    if (targetId === null) {
+      setSelectedItem((prev) => (prev ? loadedItems.find((d) => d.id === prev.id) ?? prev : null));
+      return;
+    }
+    const matched = loadedItems.find((d) => d.id === targetId);
+    if (matched) {
+      pendingDeepLinkRef.current = null;
+      setSelectedItem(matched);
+      return;
+    }
+    try {
+      const userQs = userId !== null ? `?user_id=${userId}` : '';
+      const single = await requestJson<ResourceItem>(`/resources/${targetId}${userQs}`);
+      pendingDeepLinkRef.current = null;
+      setSelectedItem(single);
+    } catch {
+      pendingDeepLinkRef.current = null;
+      setSelectedItem(null);
+    }
   };
 
   const loadAll = async (
@@ -102,7 +152,8 @@ export default function App() {
     query = appliedQuery,
     userId = currentUserId,
     sort = sortBy,
-    status = reviewStatusTab
+    status = reviewStatusTab,
+    bmFilter = bookmarkFilter
   ) => {
     setLoading(true);
     setLoadError('');
@@ -111,11 +162,13 @@ export default function App() {
       if (users.length === 0 && userId !== null) {
         await fetchUsers();
       }
-      await Promise.all([
+      const [, loadedResources] = await Promise.all([
         fetchNavigation(categoryId),
-        fetchResources(categoryId, tag, query, resolvedUserId, sort, status),
+        fetchResources(categoryId, tag, query, resolvedUserId, sort, status, bmFilter),
         fetchPendingCount(),
+        fetchBookmarkCounts(resolvedUserId),
       ]);
+      await resolveDeepLinkIfNeeded(loadedResources, resolvedUserId);
     } catch (err: unknown) {
       setLoadError(err instanceof Error ? err.message : '获取数据失败，请检查后端连接');
     } finally {
@@ -124,9 +177,81 @@ export default function App() {
   };
 
   useEffect(() => {
-    loadAll(selectedCategoryId, selectedTag, appliedQuery, currentUserId, sortBy, reviewStatusTab);
+    loadAll(
+      selectedCategoryId,
+      selectedTag,
+      appliedQuery,
+      currentUserId,
+      sortBy,
+      reviewStatusTab,
+      bookmarkFilter
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedCategoryId, selectedTag, appliedQuery, currentUserId, sortBy, reviewStatusTab]);
+  }, [selectedCategoryId, selectedTag, appliedQuery, currentUserId, sortBy, reviewStatusTab, bookmarkFilter]);
+
+  // 同步当前筛选条件与直达文章 ID 到 URL Query
+  const activeUrlResourceId = selectedItem?.id ?? pendingDeepLinkRef.current;
+  useEffect(() => {
+    const nextSearch = buildUrlSearch({
+      categoryId: selectedCategoryId,
+      tag: selectedTag,
+      query: appliedQuery,
+      sortBy,
+      reviewStatusTab,
+      bookmarkFilter,
+      resourceId: activeUrlResourceId,
+    });
+    if (nextSearch !== window.location.search) {
+      const nextUrl = `${window.location.pathname}${nextSearch}${window.location.hash}`;
+      if (skipNextPushRef.current) {
+        window.history.replaceState(null, '', nextUrl);
+      } else {
+        window.history.pushState(null, '', nextUrl);
+      }
+    }
+    skipNextPushRef.current = false;
+  }, [
+    selectedCategoryId,
+    selectedTag,
+    appliedQuery,
+    sortBy,
+    reviewStatusTab,
+    bookmarkFilter,
+    activeUrlResourceId,
+  ]);
+
+  // 支持浏览器前进/后退
+  useEffect(() => {
+    const handlePopState = () => {
+      const next = parseUrlState(window.location.search);
+      skipNextPushRef.current = true;
+      setSelectedCategoryId(next.categoryId);
+      setSelectedTag(next.tag);
+      setSearchQuery(next.query);
+      setAppliedQuery(next.query);
+      setSortBy(next.sortBy);
+      setReviewStatusTab(next.reviewStatusTab);
+      setBookmarkFilter(next.bookmarkFilter);
+      if (next.resourceId === null) {
+        pendingDeepLinkRef.current = null;
+        setSelectedItem(null);
+      } else {
+        pendingDeepLinkRef.current = next.resourceId;
+        const userQs = currentUserId !== null ? `?user_id=${currentUserId}` : '';
+        requestJson<ResourceItem>(`/resources/${next.resourceId}${userQs}`)
+          .then((item) => {
+            pendingDeepLinkRef.current = null;
+            setSelectedItem(item);
+          })
+          .catch(() => {
+            pendingDeepLinkRef.current = null;
+            setSelectedItem(null);
+          });
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [currentUserId]);
 
   const selectedCategory = categories.find((c) => c.id === selectedCategoryId) ?? null;
 
@@ -290,6 +415,67 @@ export default function App() {
     }
   };
 
+  const applyBookmarkUpdate = (summaryData: BookmarkSummary) => {
+    const patch = (item: ResourceItem): ResourceItem =>
+      item.id === summaryData.resource_id
+        ? {
+            ...item,
+            bookmark_status: summaryData.bookmark_status,
+            bookmark_note: summaryData.bookmark_note,
+            bookmark_updated_at: summaryData.bookmark_updated_at,
+          }
+        : item;
+    setResources((prev) => {
+      const updated = prev.map(patch);
+      if (bookmarkFilter === 'none') return updated;
+      return updated.filter((item) => {
+        if (bookmarkFilter === 'all') return item.bookmark_status !== null;
+        return item.bookmark_status === bookmarkFilter;
+      });
+    });
+    setSelectedItem((prev) => (prev ? patch(prev) : null));
+  };
+
+  const handleUpsertBookmark = async (resourceId: number, status: BookmarkStatus, note: string) => {
+    if (currentUserId === null) return;
+    setBookmarkLoadingId(resourceId);
+    try {
+      const data = await requestJson<BookmarkSummary>(
+        `/resources/${resourceId}/bookmark`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user_id: currentUserId, status, note }),
+        },
+        '更新收藏状态失败'
+      );
+      applyBookmarkUpdate(data);
+      await fetchBookmarkCounts(currentUserId);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : '更新收藏状态失败');
+    } finally {
+      setBookmarkLoadingId(null);
+    }
+  };
+
+  const handleRemoveBookmark = async (resourceId: number) => {
+    if (currentUserId === null) return;
+    setBookmarkLoadingId(resourceId);
+    try {
+      const data = await requestJson<BookmarkSummary>(
+        `/resources/${resourceId}/bookmark?user_id=${currentUserId}`,
+        { method: 'DELETE' },
+        '取消收藏失败'
+      );
+      applyBookmarkUpdate(data);
+      await fetchBookmarkCounts(currentUserId);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : '取消收藏失败');
+    } finally {
+      setBookmarkLoadingId(null);
+    }
+  };
+
   const adjustCommentCount = (resourceId: number, delta: number) => {
     const patch = (item: ResourceItem): ResourceItem =>
       item.id === resourceId
@@ -316,7 +502,7 @@ export default function App() {
       const qs = currentUserId !== null ? `?user_id=${currentUserId}` : '';
       await requestJson<ResourceItem>(`/resources/${id}/approve${qs}`, { method: 'POST' }, '核验发布失败');
       if (selectedItem?.id === id) setSelectedItem(null);
-      await loadAll(selectedCategoryId, selectedTag, appliedQuery, currentUserId, sortBy, reviewStatusTab);
+      await loadAll(selectedCategoryId, selectedTag, appliedQuery, currentUserId, sortBy, reviewStatusTab, bookmarkFilter);
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : '核验发布失败');
     } finally {
@@ -354,12 +540,35 @@ export default function App() {
     setAppliedQuery(searchQuery.trim());
   };
 
+  const handleToggleBookmarkTab = () => {
+    setBookmarkFilter((prev) => {
+      if (prev === 'none') {
+        setReviewStatusTab('published');
+        return 'all';
+      }
+      return 'none';
+    });
+  };
+
+  const handleToggleReviewTab = () => {
+    setReviewStatusTab((prev) => {
+      if (prev === 'published') {
+        setBookmarkFilter('none');
+        return 'pending_review';
+      }
+      return 'published';
+    });
+  };
+
   return (
     <div style={{ maxWidth: '960px', margin: '0 auto', padding: '24px', fontFamily: 'system-ui, sans-serif', color: '#1f2937' }}>
       <HeaderBar
         reviewStatusTab={reviewStatusTab}
         pendingCount={pendingCount}
-        onToggleReviewTab={() => setReviewStatusTab((prev) => (prev === 'published' ? 'pending_review' : 'published'))}
+        onToggleReviewTab={handleToggleReviewTab}
+        bookmarkFilter={bookmarkFilter}
+        bookmarkTotal={bookmarkCounts.total}
+        onToggleBookmarkTab={handleToggleBookmarkTab}
         users={users}
         currentUserId={currentUserId}
         onSwitchUser={handleSwitchUser}
@@ -443,6 +652,9 @@ export default function App() {
       <ResourceList
         reviewStatusTab={reviewStatusTab}
         onBackToPublished={() => setReviewStatusTab('published')}
+        bookmarkFilter={bookmarkFilter}
+        bookmarkCounts={bookmarkCounts}
+        onChangeBookmarkFilter={setBookmarkFilter}
         selectedCategory={selectedCategory}
         selectedTag={selectedTag}
         appliedQuery={appliedQuery}
@@ -453,10 +665,13 @@ export default function App() {
         onChangeSort={setSortBy}
         currentUserId={currentUserId}
         ratingLoadingId={ratingLoadingId}
+        bookmarkLoadingId={bookmarkLoadingId}
         approvingId={approvingId}
         onCardTagClick={handleCardTagClick}
         onRateResource={handleRateResource}
         onClearRating={handleClearRating}
+        onUpsertBookmark={handleUpsertBookmark}
+        onRemoveBookmark={handleRemoveBookmark}
         onOpenModal={setSelectedItem}
         onApproveResource={handleApproveResource}
         onEditResource={handleStartEditResource}
@@ -469,12 +684,18 @@ export default function App() {
           item={selectedItem}
           currentUserId={currentUserId}
           ratingLoading={ratingLoadingId === selectedItem.id}
+          bookmarkLoading={bookmarkLoadingId === selectedItem.id}
           approving={approvingId === selectedItem.id}
-          onClose={() => setSelectedItem(null)}
+          onClose={() => {
+            pendingDeepLinkRef.current = null;
+            setSelectedItem(null);
+          }}
           onApprove={handleApproveResource}
           onEdit={handleStartEditResource}
           onRate={handleRateResource}
           onClearRating={handleClearRating}
+          onUpsertBookmark={handleUpsertBookmark}
+          onRemoveBookmark={handleRemoveBookmark}
           onAdjustCommentCount={adjustCommentCount}
         />
       )}
