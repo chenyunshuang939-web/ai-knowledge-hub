@@ -1,24 +1,69 @@
-﻿-- 1. 启用 pgvector 向量扩展
-CREATE EXTENSION IF NOT EXISTS vector;
-
--- 2. 资源主表：存储文章标题、正文、AI生成的摘要与标签
+﻿-- 1. 资源主表：存储文章标题、正文、介绍、来源、形式与展示方式
 CREATE TABLE IF NOT EXISTS resources (
     id SERIAL PRIMARY KEY,
     title VARCHAR(255) NOT NULL,
-    raw_content TEXT NOT NULL,
+    raw_content TEXT NOT NULL DEFAULT '',
     summary TEXT,
+    author VARCHAR(100) DEFAULT '',
+    source_url TEXT DEFAULT '',
+    content_type VARCHAR(20) DEFAULT 'article',
+    display_mode VARCHAR(20) DEFAULT 'full_text',
     tags TEXT[] DEFAULT '{}',
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- 3. 向量块子表：存储切分后的段落文本及对应的 1024 维浮点数向量
-CREATE TABLE IF NOT EXISTS resource_chunks (
+-- 2. 大类表：如 生活、心理、工作、学习
+CREATE TABLE IF NOT EXISTS categories (
     id SERIAL PRIMARY KEY,
-    resource_id INTEGER REFERENCES resources(id) ON DELETE CASCADE,
-    chunk_text TEXT NOT NULL,
-    embedding VECTOR(1024)
+    name VARCHAR(50) UNIQUE NOT NULL,
+    description TEXT DEFAULT '',
+    sort_order INTEGER DEFAULT 0
 );
 
--- 4. 创建 HNSW 余弦相似度检索索引，加速向量搜索
-CREATE INDEX IF NOT EXISTS idx_chunks_embedding 
-ON resource_chunks USING hnsw (embedding vector_cosine_ops);
+-- 3. 具体标签表：如 数学、注意力管理、拖延
+CREATE TABLE IF NOT EXISTS tags (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(50) UNIQUE NOT NULL,
+    description TEXT DEFAULT ''
+);
+
+-- 4. 大类与标签的多对多关联表（支持一个小类标签分属于多个大类）
+CREATE TABLE IF NOT EXISTS category_tags (
+    category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+    tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+    PRIMARY KEY (category_id, tag_id)
+);
+
+-- 5. 内容与标签的多对多关联表
+CREATE TABLE IF NOT EXISTS resource_tags (
+    resource_id INTEGER NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+    tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+    PRIMARY KEY (resource_id, tag_id)
+);
+
+-- 6. 用户表：为“我的评分”提供可靠归属
+CREATE TABLE IF NOT EXISTS users (
+    id SERIAL PRIMARY KEY,
+    username VARCHAR(50) UNIQUE NOT NULL,
+    display_name VARCHAR(50) NOT NULL DEFAULT '',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 7. 评分表：同一用户对同一内容仅保留一条 1-5 整数评分记录
+CREATE TABLE IF NOT EXISTS ratings (
+    id SERIAL PRIMARY KEY,
+    resource_id INTEGER NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    score INTEGER NOT NULL CHECK (score BETWEEN 1 AND 5),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (resource_id, user_id)
+);
+
+-- 8. 评论表：记录读者针对具体内容的思考、讨论与感悟
+CREATE TABLE IF NOT EXISTS comments (
+    id SERIAL PRIMARY KEY,
+    resource_id INTEGER NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    content TEXT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
