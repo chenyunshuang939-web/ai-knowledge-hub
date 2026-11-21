@@ -1,0 +1,92 @@
+[
+  {
+    "id": "q01",
+    "query": "总是在开会被打断效率很低",
+    "recommended_tags": ["注意力管理", "组织与管理"],
+    "expected_titles": ["创造者的时间表 vs 管理者的时间表", "深度工作（Deep Work）理念与专栏"]
+  },
+  {
+    "id": "q02",
+    "query": "如何克服拖延马上开始行动",
+    "recommended_tags": ["拖延与行动力", "习惯与长期主义"],
+    "expected_titles": ["James Clear：战胜拖延症指南（Procrastination & 2-Minute Rule）"]
+  },
+  {
+    "id": "q03",
+    "query": "学线代矩阵只记公式没有直觉",
+    "recommended_tags": ["线性代数", "数学"],
+    "expected_titles": ["线性代数的本质（Essence of Linear Algebra）"]
+  },
+  {
+    "id": "q04",
+    "query": "微积分导数积分几何意义",
+    "recommended_tags": ["数学分析", "数学"],
+    "expected_titles": ["微积分的本质（Essence of Calculus）", "微积分的直观入门（A Gentle Introduction To Learning Calculus）"]
+  },
+  {
+    "id": "q05",
+    "query": "用Python自动化处理Excel办公",
+    "recommended_tags": ["Python"],
+    "expected_titles": ["Automate the Boring Stuff with Python（用 Python 自动化枯燥工作）", "Python 3 官方权威入门教程（简体中文）"]
+  },
+  {
+    "id": "q06",
+    "query": "王阳明知行合一事上磨练",
+    "recommended_tags": ["阳明哲学"],
+    "expected_titles": ["《传习录》在线精校原典（王阳明）"]
+  },
+  {
+    "id": "q07",
+    "query": "佛学如何看待执念和内心痛苦",
+    "recommended_tags": ["佛学", "情绪与自我认知"],
+    "expected_titles": ["《金刚般若波罗蜜经》精校原典", "佛陀与早期佛教哲学导论（Stanford Encyclopedia of Philosophy）"]
+  },
+  {
+    "id": "q08",
+    "query": "毕业后如何规划职业方向",
+    "recommended_tags": ["职业选择"],
+    "expected_titles": ["高影响力职业规划指南（Career Guide）", "你希望早点知道的事（What You'll Wish You'd Known）", "如何做出伟大的工作（How to Do Great Work）"]
+  },
+  {
+    "id": "q09",
+    "query": "伴侣吵架冷战怎么沟通",
+    "recommended_tags": ["亲密关系与沟通", "非暴力沟通与谈判"],
+    "expected_titles": ["毁掉亲密关系的“末日四骑士”及化解之道", "Gottman 研究所：学会“转向彼此”（Turn Toward Instead of Away）", "非暴力沟通国际中心（CNVC）：共情倾听与冲突化解指南"]
+  },
+  {
+    "id": "q10",
+    "query": "看书很多但很快就忘怎么办",
+    "recommended_tags": ["深度阅读", "个人知识工具"],
+    "expected_titles": ["如何阅读一本书：四个阅读层次实战指南", "增强长期记忆（Augmenting Long-term Memory）", "常青笔记系统（Evergreen Notes）"]
+  },
+  {
+    "id": "q11",
+    "query": "如何用逆向思维避免决策失误",
+    "recommended_tags": ["决策与思维模型", "认知偏差"],
+    "expected_titles": ["逆向思维（Inversion）：为什么先思考“如何失败”更有效", "二阶思维（Second-Order Thinking）", "心智模型全指南（Mental Models）"]
+  },
+  {
+    "id": "q12",
+    "query": "普通人怎么理解投资与金钱心理",
+    "recommended_tags": ["个人财务与投资", "认知偏差"],
+    "expected_titles": ["金钱心理学（The Psychology of Money · 原版经典长文）", "如何不靠运气致富（How to Get Rich）"]
+  },
+  {
+    "id": "q13",
+    "query": "贝叶斯概率如何根据证据更新",
+    "recommended_tags": ["概率与统计"],
+    "expected_titles": ["贝叶斯定理：改变信念的几何直觉", "Seeing Theory：概率论与统计学的交互式可视化指南"]
+  },
+  {
+    "id": "q14",
+    "query": "经常熬夜睡不好影响精力",
+    "recommended_tags": ["精力与睡眠"],
+    "expected_titles": ["James Clear：科学睡眠习惯指南（How to Sleep Better）"]
+  },
+  {
+    "id": "q15",
+    "query": "手机短视频刷不停如何数字戒断",
+    "recommended_tags": ["极简与数字断舍离", "注意力管理"],
+    "expected_titles": ["数字极简主义专栏（Study Hacks / Digital Minimalism）"]
+  }
+]

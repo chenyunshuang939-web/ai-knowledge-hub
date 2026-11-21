@@ -1,0 +1,265 @@
+import io
+import socket
+import urllib.error
+
+import main
+
+
+def test_health_and_initial_seed(client):
+    res = client.get("/api/health")
+    assert res.status_code == 200
+    assert res.json() == {"status": "ok"}
+
+    cats = client.get("/api/categories")
+    assert cats.status_code == 200
+    assert len(cats.json()) == 8
+
+    users = client.get("/api/users")
+    assert users.status_code == 200
+    assert any(u["username"] == "default" for u in users.json())
+
+
+def test_cross_category_tags_and_filtering(client):
+    cats = client.get("/api/categories").json()
+    study_id = next(c["id"] for c in cats if c["name"] == "学习")
+    work_id = next(c["id"] for c in cats if c["name"] == "工作")
+
+    # 创建跨两个大类的标签
+    tag_res = client.post(
+        "/api/tags",
+        json={
+            "name": "注意力管理",
+            "description": "保护深度思考时间",
+            "category_ids": [study_id, work_id],
+        },
+    )
+    assert tag_res.status_code == 200
+    tag_id = tag_res.json()["id"]
+    assert set(tag_res.json()["category_ids"]) == {study_id, work_id}
+
+    # 收录内容并挂载该标签
+    r = client.post(
+        "/api/resources",
+        json={
+            "title": "Maker Schedule",
+            "content": "这是一段足够长的测试正文内容，用于验证站内全文模式。",
+            "summary": "保护大块专注时间",
+            "author": "Paul Graham",
+            "content_type": "article",
+            "display_mode": "full_text",
+            "tags": ["注意力管理"],
+        },
+    )
+    assert r.status_code == 200
+    rid = r.json()["id"]
+
+    # 两个大类下都应查到同一篇文章
+    for cid in (study_id, work_id):
+        items = client.get(f"/api/resources?category_id={cid}").json()
+        assert [x["id"] for x in items] == [rid]
+
+    # 更新标签定义
+    upd = client.put(f"/api/tags/{tag_id}", json={"description": "对抗碎片化的时间管理"})
+    assert upd.status_code == 200
+    assert upd.json()["description"] == "对抗碎片化的时间管理"
+
+
+def test_resource_validation_edit_and_search(client):
+    # full_text 过短正文被拦截
+    bad_full = client.post(
+        "/api/resources",
+        json={"title": "空正文", "content": "太短", "display_mode": "full_text", "tags": []},
+    )
+    assert bad_full.status_code == 400
+
+    # link_only 缺少链接或非 http 协议被拦截
+    bad_link = client.post(
+        "/api/resources",
+        json={"title": "缺链接", "content": "", "display_mode": "link_only", "source_url": "ftp://a.com"},
+    )
+    assert bad_link.status_code == 400
+
+    # 正常 link_only + 编辑升级为 full_text
+    created = client.post(
+        "/api/resources",
+        json={
+            "title": "初始外链标题",
+            "summary": "推荐理由",
+            "author": "原作者",
+            "source_url": "https://example.com/essay",
+            "content_type": "video",
+            "display_mode": "link_only",
+            "tags": ["Python"],
+        },
+    )
+    assert created.status_code == 200
+    rid = created.json()["id"]
+
+    edited = client.put(
+        f"/api/resources/{rid}",
+        json={
+            "title": "更新后标题",
+            "content": "补充完整的可读正文内容，用于验证编辑功能正常。",
+            "summary": "更新后的推荐理由",
+            "author": "新作者",
+            "source_url": "https://example.com/essay",
+            "content_type": "article",
+            "display_mode": "full_text",
+            "tags": ["Python", "写作与表达"],
+        },
+    )
+    assert edited.status_code == 200
+    assert edited.json()["title"] == "更新后标题"
+    assert set(edited.json()["tags"]) == {"Python", "写作与表达"}
+
+    found_by_author = client.get("/api/resources?q=新作者").json()
+    assert len(found_by_author) == 1 and found_by_author[0]["id"] == rid
+
+
+def test_ratings_comments_and_no_join_fanout(client):
+    u1 = client.get("/api/users").json()[0]["id"]
+    u2 = client.post("/api/users", json={"username": "读者B"}).json()["id"]
+
+    # 创建带 3 个标签的文章，验证不会因为多标签导致评分/评论计数翻倍
+    res = client.post(
+        "/api/resources",
+        json={
+            "title": "多标签防翻倍测试",
+            "content": "这是一段用于测试多表聚合不发生笛卡尔积翻倍的正文内容。",
+            "display_mode": "full_text",
+            "tags": ["标签1", "标签2", "标签3"],
+        },
+    )
+    assert res.status_code == 200
+    rid = res.json()["id"]
+
+    # 评分边界校验
+    assert client.put(f"/api/resources/{rid}/rating", json={"user_id": u1, "score": 0}).status_code == 400
+    assert client.put(f"/api/resources/{rid}/rating", json={"user_id": u1, "score": 6}).status_code == 400
+
+    # u1 评 5 分 -> 改 4 分，人数保持 1
+    r1 = client.put(f"/api/resources/{rid}/rating", json={"user_id": u1, "score": 5}).json()
+    assert r1["rating_count"] == 1 and r1["avg_score"] == 5.0
+    r2 = client.put(f"/api/resources/{rid}/rating", json={"user_id": u1, "score": 4}).json()
+    assert r2["rating_count"] == 1 and r2["avg_score"] == 4.0
+
+    # u2 评 2 分 -> 人数 2，平均 3.0
+    r3 = client.put(f"/api/resources/{rid}/rating", json={"user_id": u2, "score": 2}).json()
+    assert r3["rating_count"] == 2 and r3["avg_score"] == 3.0 and r3["my_score"] == 2
+
+    # 空白评论拦截 & 两人各发 1 条评论
+    assert client.post(f"/api/resources/{rid}/comments", json={"user_id": u1, "content": "   "}).status_code == 400
+    c1 = client.post(f"/api/resources/{rid}/comments", json={"user_id": u1, "content": "评论一"}).json()
+    c2 = client.post(f"/api/resources/{rid}/comments", json={"user_id": u2, "content": "评论二"}).json()
+
+    # 核心断言：3 个标签 + 2 条评分 + 2 条评论，聚合计数必须精确为 2 和 2
+    listed_u1 = client.get(f"/api/resources?user_id={u1}").json()
+    target = next(x for x in listed_u1 if x["id"] == rid)
+    assert len(target["tags"]) == 3
+    assert target["rating_count"] == 2
+    assert target["avg_score"] == 3.0
+    assert target["my_score"] == 4
+    assert target["comment_count"] == 2
+
+    # 非作者不能删评论（403），作者本人可以删（200）
+    assert client.delete(f"/api/comments/{c1['id']}?user_id={u2}").status_code == 403
+    assert client.delete(f"/api/comments/{c1['id']}?user_id={u1}").status_code == 200
+    assert client.delete(f"/api/comments/{c2['id']}?user_id={u2}").status_code == 200
+
+    # 删除文章后确认彻底清理
+    assert client.delete(f"/api/resources/{rid}").status_code == 200
+    assert client.get(f"/api/resources/{rid}/comments").status_code == 404
+
+
+def test_metadata_fetch_ssrf_fake_ip_and_body_validation(client, monkeypatch):
+    # 1. SSRF 拦截内网/本地/非法协议
+    for blocked in ("http://127.0.0.1:8000", "http://localhost:5173", "http://192.168.1.1", "ftp://example.com"):
+        r = client.post("/api/metadata/fetch", json={"url": blocked})
+        assert r.status_code == 400
+
+    # 2. Fake-IP (198.18.0.0/15) 不应被误拦截，且能提取无 <body> 标签页面的正文
+    monkeypatch.setattr(
+        main.socket,
+        "getaddrinfo",
+        lambda host, port, type=0: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("198.18.0.96", port))],
+    )
+
+    class _FakeResp:
+        def __init__(self, url: str, html_body: str, status: int = 200):
+            self._url = url
+            self._bytes = html_body.encode("utf-8")
+            self.status = status
+            self.headers = self
+
+        def geturl(self):
+            return self._url
+
+        def get(self, key, default=""):
+            return "text/html; charset=utf-8" if key.lower() == "content-type" else default
+
+        def get_content_charset(self):
+            return "utf-8"
+
+        def read(self, n=-1):
+            return self._bytes[:n] if n > 0 else self._bytes
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    long_article_html = (
+        "<html><head><title>Test Essay</title><meta name='author' content='Tester'>"
+        "<meta name='description' content='Deep essay summary'></head>"
+        "<article><h1>Section One</h1><p>" + ("深度思考内容段落。" * 30) + "</p></article></html>"
+    )
+    shell_html = "<html><head><title>403</title></head><body>Just a moment... Enable JavaScript</body></html>"
+
+    def _fake_open_factory(html_body: str, raise_404: bool = False):
+        class _FakeOpener:
+            def open(self, req, timeout=8):
+                if raise_404:
+                    raise urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, io.BytesIO(b""))
+                return _FakeResp(req.full_url, html_body)
+
+        return _FakeOpener()
+
+    # 正常长文提取通过校验
+    monkeypatch.setattr(main.urllib.request, "build_opener", lambda *a: _fake_open_factory(long_article_html))
+    ok_meta = client.post("/api/metadata/fetch", json={"url": "https://example.org/good"}).json()
+    assert ok_meta["title"] == "Test Essay"
+    assert ok_meta["author"] == "Tester"
+    assert ok_meta["content_valid"] is True
+    assert "# Section One" in ok_meta["content"]
+
+    # 软 404 / 反爬壳页在 metadata 中标记 content_valid=False，在 verify_url=True + full_text 下被拦截
+    monkeypatch.setattr(main.urllib.request, "build_opener", lambda *a: _fake_open_factory(shell_html))
+    bad_meta = client.post("/api/metadata/fetch", json={"url": "https://example.org/shell"}).json()
+    assert bad_meta["content_valid"] is False
+    assert bad_meta["content"] == ""
+
+    soft_blocked = client.post(
+        "/api/resources",
+        json={
+            "title": "Soft 404",
+            "content": "占位内容正文足够长度测试",
+            "source_url": "https://example.org/shell",
+            "display_mode": "full_text",
+            "verify_url": True,
+        },
+    )
+    assert soft_blocked.status_code == 400
+
+    # 硬 404 在 verify_url=True 下被拦截
+    monkeypatch.setattr(main.urllib.request, "build_opener", lambda *a: _fake_open_factory("", raise_404=True))
+    hard_blocked = client.post(
+        "/api/resources",
+        json={
+            "title": "Hard 404",
+            "source_url": "https://example.org/missing",
+            "display_mode": "link_only",
+            "verify_url": True,
+        },
+    )
+    assert hard_blocked.status_code == 400
