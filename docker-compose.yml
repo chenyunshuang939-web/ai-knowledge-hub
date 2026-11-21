@@ -22,7 +22,7 @@
     container_name: ai_hub_backend
     environment:
       DATABASE_URL: postgresql://admin:devpassword123@db:5432/knowledge_db
-      CORS_ORIGINS: http://localhost:5173,http://localhost:8080
+      CORS_ORIGINS: http://localhost:5173,http://localhost:18080
     ports:
       - "8000:8000"
     depends_on:
@@ -36,7 +36,7 @@
         VITE_API_BASE: /api
     container_name: ai_hub_frontend
     ports:
-      - "8080:80"
+      - "${FRONTEND_PORT:-18080}:80"
     depends_on:
       - backend
 

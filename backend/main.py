@@ -148,7 +148,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="Knowledge Hub API (Standard Version)", lifespan=lifespan)
 
 # 配置 CORS（跨域资源共享）：支持通过 CORS_ORIGINS 环境变量扩展，默认允许本地开发与容器端口
-_cors_raw = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://localhost:8080")
+_cors_raw = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://localhost:18080")
 _cors_origins = [origin.strip() for origin in _cors_raw.split(",") if origin.strip()]
 app.add_middleware(
     CORSMiddleware,

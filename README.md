@@ -41,7 +41,7 @@
 ```powershell
 docker compose up -d --build
 ```
-- 前端访问地址：`http://localhost:8080`
+- 前端访问地址：`http://localhost:18080`
 - 后端接口文档：`http://localhost:8000/docs`
 
 ### 方式二：本地前后端热更新开发
