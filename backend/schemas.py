@@ -1,0 +1,142 @@
+from typing import List, Optional
+
+from pydantic import BaseModel
+
+ALLOWED_CONTENT_TYPES = {"article", "answer", "video", "idea"}
+ALLOWED_DISPLAY_MODES = {"full_text", "link_only"}
+ALLOWED_REVIEW_STATUSES = {"published", "pending_review"}
+ALLOWED_CURATION_SOURCES = {"manual", "workflow", "ai_draft"}
+
+
+class CategoryItem(BaseModel):
+    id: int
+    name: str
+    description: str
+    sort_order: int
+    tag_count: int
+    resource_count: int
+
+
+class CategoryCreateRequest(BaseModel):
+    name: str
+    description: Optional[str] = ""
+
+
+class TagItem(BaseModel):
+    id: int
+    name: str
+    description: str
+    resource_count: int
+    category_ids: List[int]
+    category_names: List[str]
+
+
+class TagCategoryAssignRequest(BaseModel):
+    category_ids: List[int]
+
+
+class TagUpdateRequest(BaseModel):
+    description: str = ""
+
+
+class TagCreateRequest(BaseModel):
+    name: str
+    description: Optional[str] = ""
+    category_ids: List[int] = []
+
+
+class UserItem(BaseModel):
+    id: int
+    username: str
+    display_name: str
+
+
+class UserCreateRequest(BaseModel):
+    username: str
+
+
+class RatingUpsertRequest(BaseModel):
+    user_id: int
+    score: int
+
+
+class RatingSummary(BaseModel):
+    resource_id: int
+    rating_count: int
+    avg_score: Optional[float]
+    my_score: Optional[int]
+
+
+class CommentItem(BaseModel):
+    id: int
+    resource_id: int
+    user_id: int
+    author_name: str
+    content: str
+    created_at: str
+
+
+class CommentCreateRequest(BaseModel):
+    user_id: int
+    content: str
+
+
+class ResourceItem(BaseModel):
+    id: int
+    title: str
+    content: str
+    summary: str
+    author: str
+    source_url: str
+    content_type: str
+    display_mode: str
+    review_status: str
+    curation_source: str
+    tags: List[str]
+    created_at: str
+    rating_count: int
+    avg_score: Optional[float]
+    my_score: Optional[int]
+    comment_count: int
+
+
+class ResourceCreateRequest(BaseModel):
+    title: str
+    content: Optional[str] = ""
+    summary: Optional[str] = ""
+    author: Optional[str] = ""
+    source_url: Optional[str] = ""
+    content_type: str = "article"
+    display_mode: str = "full_text"
+    review_status: str = "published"
+    curation_source: str = "manual"
+    tags: List[str] = []
+    category_id: Optional[int] = None
+    verify_url: bool = False
+
+
+class RecommendItem(BaseModel):
+    resource: ResourceItem
+    score: float
+    match_reasons: List[str]
+
+
+class RecommendResponse(BaseModel):
+    query: str
+    recommended_tags: List[str]
+    items: List[RecommendItem]
+
+
+class UrlMetadataRequest(BaseModel):
+    url: str
+
+
+class UrlMetadataResponse(BaseModel):
+    url: str
+    title: str
+    author: str
+    summary: str
+    suggested_content_type: str
+    content: str
+    content_valid: bool
+    content_warning: str
