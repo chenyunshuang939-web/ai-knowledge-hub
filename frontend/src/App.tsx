@@ -1,5 +1,17 @@
 ﻿import React, { useEffect, useState } from 'react';
-import type { CategoryItem, CommentItem, ContentType, DisplayMode, RatingSummary, ResourceItem, TagItem, UrlMetadataResponse, UserItem } from './types';
+import type {
+  CategoryItem,
+  CommentItem,
+  ContentType,
+  DisplayMode,
+  RatingSummary,
+  RecommendResponse,
+  ResourceItem,
+  ReviewStatus,
+  TagItem,
+  UrlMetadataResponse,
+  UserItem,
+} from './types';
 
 const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) || 'http://localhost:8000/api';
 const STORAGE_USER_KEY = 'ai_hub_user_id';
@@ -31,6 +43,15 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
   const [sortBy, setSortBy] = useState<'latest' | 'rating'>('latest');
+  const [reviewStatusTab, setReviewStatusTab] = useState<ReviewStatus>('published');
+  const [pendingCount, setPendingCount] = useState(0);
+  const [approvingId, setApprovingId] = useState<number | null>(null);
+
+  // 本地离线困境匹配
+  const [dilemmaQuery, setDilemmaQuery] = useState('');
+  const [dilemmaLoading, setDilemmaLoading] = useState(false);
+  const [dilemmaError, setDilemmaError] = useState('');
+  const [dilemmaResult, setDilemmaResult] = useState<RecommendResponse | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -110,12 +131,20 @@ export default function App() {
     setTags(tagData);
   };
 
+  const fetchPendingCount = async () => {
+    const res = await fetch(`${API_BASE}/resources/pending-count`);
+    if (!res.ok) return;
+    const data: { pending_count: number } = await res.json();
+    setPendingCount(data.pending_count ?? 0);
+  };
+
   const fetchResources = async (
     categoryId: number | null,
     tag: string | null,
     query: string,
     userId: number | null,
-    sort: 'latest' | 'rating'
+    sort: 'latest' | 'rating',
+    status: ReviewStatus
   ) => {
     const params = new URLSearchParams();
     if (categoryId !== null) params.set('category_id', String(categoryId));
@@ -123,6 +152,7 @@ export default function App() {
     if (query.trim()) params.set('q', query.trim());
     if (userId !== null) params.set('user_id', String(userId));
     if (sort === 'rating') params.set('sort', 'rating');
+    params.set('status', status);
     const qs = params.toString();
     const res = await fetch(`${API_BASE}/resources${qs ? `?${qs}` : ''}`);
     if (!res.ok) throw new Error(`获取列表失败（HTTP ${res.status}）`);
@@ -136,7 +166,8 @@ export default function App() {
     tag = selectedTag,
     query = appliedQuery,
     userId = currentUserId,
-    sort = sortBy
+    sort = sortBy,
+    status = reviewStatusTab
   ) => {
     setLoading(true);
     setLoadError('');
@@ -147,9 +178,10 @@ export default function App() {
       }
       await Promise.all([
         fetchNavigation(categoryId),
-        fetchResources(categoryId, tag, query, resolvedUserId, sort),
+        fetchResources(categoryId, tag, query, resolvedUserId, sort, status),
+        fetchPendingCount(),
       ]);
-    } catch (err) {
+    } catch (err: unknown) {
       setLoadError(err instanceof Error ? err.message : '获取数据失败，请检查后端连接');
     } finally {
       setLoading(false);
@@ -157,9 +189,9 @@ export default function App() {
   };
 
   useEffect(() => {
-    loadAll(selectedCategoryId, selectedTag, appliedQuery, currentUserId, sortBy);
+    loadAll(selectedCategoryId, selectedTag, appliedQuery, currentUserId, sortBy, reviewStatusTab);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedCategoryId, selectedTag, appliedQuery, currentUserId, sortBy]);
+  }, [selectedCategoryId, selectedTag, appliedQuery, currentUserId, sortBy, reviewStatusTab]);
 
   const selectedCategory = categories.find((c) => c.id === selectedCategoryId) ?? null;
   const activeTagObj = selectedTag ? tags.find((t) => t.name === selectedTag) ?? null : null;
@@ -621,6 +653,48 @@ export default function App() {
     }
   };
 
+  const handleApproveResource = async (id: number) => {
+    setApprovingId(id);
+    try {
+      const url = `${API_BASE}/resources/${id}/approve${currentUserId !== null ? `?user_id=${currentUserId}` : ''}`;
+      const res = await fetch(url, { method: 'POST' });
+      if (!res.ok) {
+        const errData = await res.json();
+        throw new Error(errData.detail || '核验发布失败');
+      }
+      if (selectedItem?.id === id) setSelectedItem(null);
+      await loadAll(selectedCategoryId, selectedTag, appliedQuery, currentUserId, sortBy, reviewStatusTab);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : '核验发布失败');
+    } finally {
+      setApprovingId(null);
+    }
+  };
+
+  const handleDilemmaMatch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = dilemmaQuery.trim();
+    if (!q) {
+      setDilemmaResult(null);
+      setDilemmaError('');
+      return;
+    }
+    setDilemmaLoading(true);
+    setDilemmaError('');
+    try {
+      const params = new URLSearchParams({ q, limit: '5' });
+      if (currentUserId !== null) params.set('user_id', String(currentUserId));
+      const res = await fetch(`${API_BASE}/recommend?${params.toString()}`);
+      if (!res.ok) throw new Error(`匹配失败（HTTP ${res.status}）`);
+      const data: RecommendResponse = await res.json();
+      setDilemmaResult(data);
+    } catch (err: unknown) {
+      setDilemmaError(err instanceof Error ? err.message : '匹配失败，请检查后端连接');
+    } finally {
+      setDilemmaLoading(false);
+    }
+  };
+
   return (
     <div style={{ maxWidth: '960px', margin: '0 auto', padding: '24px', fontFamily: 'system-ui, sans-serif', color: '#1f2937' }}>
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '24px', borderBottom: '1px solid #e5e7eb', paddingBottom: '12px' }}>
@@ -628,6 +702,22 @@ export default function App() {
           知识精选 · 从一个具体问题开始
         </h1>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => setReviewStatusTab((prev) => (prev === 'published' ? 'pending_review' : 'published'))}
+            style={{
+              fontSize: '12px',
+              padding: '5px 10px',
+              borderRadius: '6px',
+              cursor: 'pointer',
+              border: reviewStatusTab === 'pending_review' ? '1px solid #d97706' : '1px solid #cbd5e1',
+              backgroundColor: reviewStatusTab === 'pending_review' ? '#fef3c7' : pendingCount > 0 ? '#fffbeb' : '#fff',
+              color: reviewStatusTab === 'pending_review' || pendingCount > 0 ? '#92400e' : '#334155',
+              fontWeight: pendingCount > 0 || reviewStatusTab === 'pending_review' ? 600 : 400,
+            }}
+          >
+            {reviewStatusTab === 'pending_review' ? '← 返回已发布精选' : `待核验队列（${pendingCount}）`}
+          </button>
           <label style={{ fontSize: '13px', color: '#475569' }}>
             当前读者：
             <select
@@ -962,6 +1052,117 @@ export default function App() {
         </div>
       )}
 
+      {/* 本地离线困境匹配（同义扩展 + 跨标签打分，无需外部大模型） */}
+      <section style={{ backgroundColor: '#eff6ff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #bfdbfe', marginBottom: '20px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+          <div>
+            <h2 style={{ fontSize: '16px', margin: '0 0 2px 0', color: '#1e3a8a' }}>困境智能匹配（本地离线）</h2>
+            <p style={{ fontSize: '12px', margin: 0, color: '#475569' }}>
+              输入真实问题或困境，基于站内词典扩展、标签与正文权重、人工评分直接匹配已核验内容。
+            </p>
+          </div>
+        </div>
+        <form onSubmit={handleDilemmaMatch} style={{ display: 'flex', gap: '10px' }}>
+          <input
+            type="text"
+            value={dilemmaQuery}
+            onChange={(e) => setDilemmaQuery(e.target.value)}
+            aria-label="输入你的具体困境"
+            placeholder="例如：白天老是被会议打断写不了代码、看了很多书却记不住、和伴侣一沟通就吵架..."
+            style={{ flex: 1, padding: '10px 14px', borderRadius: '8px', border: '1px solid #93c5fd', fontSize: '14px', backgroundColor: '#fff' }}
+          />
+          <button
+            type="submit"
+            disabled={dilemmaLoading}
+            style={{ padding: '10px 18px', backgroundColor: '#1d4ed8', color: '#fff', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: '500' }}
+          >
+            {dilemmaLoading ? '匹配中...' : '智能匹配'}
+          </button>
+          {(dilemmaQuery || dilemmaResult) && (
+            <button
+              type="button"
+              onClick={() => {
+                setDilemmaQuery('');
+                setDilemmaResult(null);
+                setDilemmaError('');
+              }}
+              style={{ padding: '10px 14px', backgroundColor: '#e2e8f0', color: '#334155', border: 'none', borderRadius: '8px', cursor: 'pointer' }}
+            >
+              清空
+            </button>
+          )}
+        </form>
+
+        {dilemmaError && (
+          <div style={{ marginTop: '10px', fontSize: '13px', color: '#b91c1c' }}>{dilemmaError}</div>
+        )}
+
+        {dilemmaResult && (
+          <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid #bfdbfe' }}>
+            {dilemmaResult.recommended_tags.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px', marginBottom: '12px' }}>
+                <span style={{ fontSize: '12px', color: '#1e40af', fontWeight: 600 }}>推荐切入标签：</span>
+                {dilemmaResult.recommended_tags.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => handleCardTagClick(tag)}
+                    style={{ fontSize: '12px', padding: '3px 10px', borderRadius: '999px', border: '1px solid #93c5fd', backgroundColor: '#fff', color: '#1d4ed8', cursor: 'pointer' }}
+                  >
+                    #{tag}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {dilemmaResult.items.length === 0 ? (
+              <div style={{ fontSize: '13px', color: '#64748b' }}>暂未匹配到高相关已核验内容，建议尝试点击上方分类或补充更具体的关键词。</div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {dilemmaResult.items.map((entry, idx) => (
+                  <div
+                    key={entry.resource.id}
+                    style={{ backgroundColor: '#fff', border: '1px solid #dbeafe', borderRadius: '8px', padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}
+                  >
+                    <div style={{ flex: 1 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '4px' }}>
+                        <span style={{ fontSize: '11px', fontWeight: 700, color: '#1d4ed8' }}>#{idx + 1}</span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedItem(entry.resource)}
+                          style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: '14px', fontWeight: 600, color: '#111827', textAlign: 'left' }}
+                        >
+                          {entry.resource.title}
+                        </button>
+                        <span style={{ fontSize: '11px', padding: '1px 6px', borderRadius: '6px', backgroundColor: '#eff6ff', color: '#1d4ed8' }}>
+                          匹配分 {entry.score}
+                        </span>
+                        {entry.resource.avg_score !== null && (
+                          <span style={{ fontSize: '11px', color: '#b45309' }}>★ {entry.resource.avg_score}</span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: '12px', color: '#475569', marginBottom: '4px' }}>{entry.resource.summary}</div>
+                      {entry.match_reasons.length > 0 && (
+                        <div style={{ fontSize: '11px', color: '#047857' }}>
+                          命中依据：{entry.match_reasons.join(' · ')}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedItem(entry.resource)}
+                      style={{ fontSize: '12px', color: '#2563eb', background: '#eff6ff', border: 'none', borderRadius: '6px', padding: '6px 10px', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                    >
+                      立即阅读
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
       {/* 次要入口：关键词搜索 */}
       <section style={{ backgroundColor: '#f8fafc', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', marginBottom: '28px' }}>
         <form onSubmit={handleSearch} style={{ display: 'flex', gap: '10px' }}>
@@ -1160,8 +1361,23 @@ export default function App() {
 
       {/* 内容列表 */}
       <section>
+        {reviewStatusTab === 'pending_review' && (
+          <div style={{ padding: '12px 16px', backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px', marginBottom: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+            <div style={{ fontSize: '13px', color: '#92400e' }}>
+              当前处于<strong>待核验队列</strong>：外部工作流（n8n / Dify）或草稿收录的内容会先进入这里，点击「核验发布」后才会出现在公开精选与分类统计中。
+            </div>
+            <button
+              type="button"
+              onClick={() => setReviewStatusTab('published')}
+              style={{ fontSize: '12px', padding: '5px 10px', borderRadius: '6px', border: '1px solid #d97706', backgroundColor: '#fff', color: '#92400e', cursor: 'pointer' }}
+            >
+              返回已发布精选
+            </button>
+          </div>
+        )}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '14px' }}>
           <h2 style={{ fontSize: '16px', fontWeight: '600', margin: 0 }}>
+            {reviewStatusTab === 'pending_review' ? '待核验队列 · ' : ''}
             {selectedCategory ? selectedCategory.name : '全部大类'}
             {selectedTag ? ` / #${selectedTag}` : ''}
             （{loading ? '加载中...' : resources.length}）
@@ -1197,10 +1413,22 @@ export default function App() {
                 style={{ border: '1px solid #e5e7eb', borderRadius: '10px', padding: '16px', backgroundColor: '#fff', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
               >
                 <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                    <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '6px', backgroundColor: '#f1f5f9', color: '#334155', fontWeight: 500 }}>
-                      {CONTENT_TYPE_LABELS[item.content_type] ?? item.content_type}
-                    </span>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '8px', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                      <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '6px', backgroundColor: '#f1f5f9', color: '#334155', fontWeight: 500 }}>
+                        {CONTENT_TYPE_LABELS[item.content_type] ?? item.content_type}
+                      </span>
+                      {item.curation_source !== 'manual' && (
+                        <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '6px', backgroundColor: '#ede9fe', color: '#5b21b6', fontWeight: 500 }}>
+                          {item.curation_source === 'workflow' ? '工作流采集' : 'AI 草稿'}
+                        </span>
+                      )}
+                      {item.review_status === 'pending_review' && (
+                        <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '6px', backgroundColor: '#fef3c7', color: '#92400e', fontWeight: 600 }}>
+                          待核验
+                        </span>
+                      )}
+                    </div>
                     <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '6px', backgroundColor: item.display_mode === 'link_only' ? '#fef3c7' : '#dcfce7', color: item.display_mode === 'link_only' ? '#92400e' : '#166534' }}>
                       {item.display_mode === 'link_only' ? '版权外链' : '站内全文'}
                     </span>
@@ -1256,6 +1484,16 @@ export default function App() {
                       >
                         {item.display_mode === 'full_text' ? '阅读全文' : item.content ? '站内阅读' : '查看详情'}
                       </button>
+                      {item.review_status === 'pending_review' && (
+                        <button
+                          type="button"
+                          disabled={approvingId === item.id}
+                          onClick={() => handleApproveResource(item.id)}
+                          style={{ fontSize: '12px', color: '#047857', background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '6px', cursor: 'pointer', padding: '2px 8px', fontWeight: 600 }}
+                        >
+                          {approvingId === item.id ? '发布中...' : '核验发布'}
+                        </button>
+                      )}
                       <button
                         onClick={() => startEditResource(item)}
                         style={{ fontSize: '12px', color: '#475569', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
@@ -1305,15 +1543,30 @@ export default function App() {
                 ✕
               </button>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', color: '#6b7280', marginBottom: '12px' }}>
-              <span>收录时间：{selectedItem.created_at}</span>
-              <button
-                type="button"
-                onClick={() => startEditResource(selectedItem)}
-                style={{ fontSize: '12px', color: '#2563eb', background: '#eff6ff', border: 'none', borderRadius: '6px', padding: '4px 10px', cursor: 'pointer' }}
-              >
-                编辑内容
-              </button>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', color: '#6b7280', marginBottom: '12px', gap: '8px', flexWrap: 'wrap' }}>
+              <span>
+                收录时间：{selectedItem.created_at}
+                {selectedItem.curation_source !== 'manual' && ` · 来源：${selectedItem.curation_source === 'workflow' ? '工作流采集' : 'AI 草稿'}`}
+              </span>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                {selectedItem.review_status === 'pending_review' && (
+                  <button
+                    type="button"
+                    disabled={approvingId === selectedItem.id}
+                    onClick={() => handleApproveResource(selectedItem.id)}
+                    style={{ fontSize: '12px', color: '#fff', background: '#059669', border: 'none', borderRadius: '6px', padding: '4px 10px', cursor: 'pointer', fontWeight: 600 }}
+                  >
+                    {approvingId === selectedItem.id ? '发布中...' : '核验发布'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => startEditResource(selectedItem)}
+                  style={{ fontSize: '12px', color: '#2563eb', background: '#eff6ff', border: 'none', borderRadius: '6px', padding: '4px 10px', cursor: 'pointer' }}
+                >
+                  编辑内容
+                </button>
+              </div>
             </div>
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '16px' }}>

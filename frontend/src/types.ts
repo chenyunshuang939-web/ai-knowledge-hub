@@ -52,6 +52,9 @@ export interface CommentItem {
   created_at: string;
 }
 
+export type ReviewStatus = 'published' | 'pending_review';
+export type CurationSource = 'manual' | 'workflow' | 'ai_draft';
+
 export interface ResourceItem {
   id: number;
   title: string;
@@ -61,10 +64,24 @@ export interface ResourceItem {
   source_url: string;
   content_type: ContentType;
   display_mode: DisplayMode;
+  review_status: ReviewStatus;
+  curation_source: CurationSource;
   tags: string[];
   created_at: string;
   rating_count: number;
   avg_score: number | null;
   my_score: number | null;
   comment_count: number;
+}
+
+export interface RecommendItem {
+  resource: ResourceItem;
+  score: number;
+  match_reasons: string[];
+}
+
+export interface RecommendResponse {
+  query: string;
+  recommended_tags: string[];
+  items: RecommendItem[];
 }

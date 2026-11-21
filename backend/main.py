@@ -52,6 +52,8 @@ def ensure_schema():
                     source_url TEXT DEFAULT '',
                     content_type VARCHAR(20) DEFAULT 'article',
                     display_mode VARCHAR(20) DEFAULT 'full_text',
+                    review_status VARCHAR(20) DEFAULT 'published',
+                    curation_source VARCHAR(30) DEFAULT 'manual',
                     tags TEXT[] DEFAULT '{}',
                     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
                 );
@@ -59,6 +61,8 @@ def ensure_schema():
                 ALTER TABLE resources ADD COLUMN IF NOT EXISTS source_url TEXT DEFAULT '';
                 ALTER TABLE resources ADD COLUMN IF NOT EXISTS content_type VARCHAR(20) DEFAULT 'article';
                 ALTER TABLE resources ADD COLUMN IF NOT EXISTS display_mode VARCHAR(20) DEFAULT 'full_text';
+                ALTER TABLE resources ADD COLUMN IF NOT EXISTS review_status VARCHAR(20) DEFAULT 'published';
+                ALTER TABLE resources ADD COLUMN IF NOT EXISTS curation_source VARCHAR(30) DEFAULT 'manual';
                 CREATE TABLE IF NOT EXISTS categories (
                     id SERIAL PRIMARY KEY,
                     name VARCHAR(50) UNIQUE NOT NULL,
@@ -207,6 +211,8 @@ class TagCreateRequest(BaseModel):
 
 ALLOWED_CONTENT_TYPES = {"article", "answer", "video", "idea"}
 ALLOWED_DISPLAY_MODES = {"full_text", "link_only"}
+ALLOWED_REVIEW_STATUSES = {"published", "pending_review"}
+ALLOWED_CURATION_SOURCES = {"manual", "workflow", "ai_draft"}
 
 
 class UserItem(BaseModel):
@@ -254,6 +260,8 @@ class ResourceItem(BaseModel):
     source_url: str
     content_type: str
     display_mode: str
+    review_status: str
+    curation_source: str
     tags: List[str]
     created_at: str
     rating_count: int
@@ -270,9 +278,23 @@ class ResourceCreateRequest(BaseModel):
     source_url: Optional[str] = ""
     content_type: str = "article"
     display_mode: str = "full_text"
+    review_status: str = "published"
+    curation_source: str = "manual"
     tags: List[str] = []
     category_id: Optional[int] = None
     verify_url: bool = False
+
+
+class RecommendItem(BaseModel):
+    resource: ResourceItem
+    score: float
+    match_reasons: List[str]
+
+
+class RecommendResponse(BaseModel):
+    query: str
+    recommended_tags: List[str]
+    items: List[RecommendItem]
 
 
 class UrlMetadataRequest(BaseModel):
@@ -310,10 +332,13 @@ def list_categories():
                     COALESCE(c.description, ''),
                     c.sort_order,
                     COUNT(DISTINCT ct.tag_id) AS tag_count,
-                    COUNT(DISTINCT rt.resource_id) AS resource_count
+                    COUNT(DISTINCT r_pub.id) AS resource_count
                 FROM categories c
                 LEFT JOIN category_tags ct ON ct.category_id = c.id
                 LEFT JOIN resource_tags rt ON rt.tag_id = ct.tag_id
+                LEFT JOIN resources r_pub
+                    ON r_pub.id = rt.resource_id
+                   AND COALESCE(r_pub.review_status, 'published') = 'published'
                 GROUP BY c.id
                 ORDER BY c.sort_order ASC, c.id ASC
             """)
@@ -373,7 +398,7 @@ def list_tags(category_id: Optional[int] = None):
                     t.id,
                     t.name,
                     COALESCE(t.description, ''),
-                    COUNT(DISTINCT rt.resource_id) AS resource_count,
+                    COUNT(DISTINCT r_pub.id) AS resource_count,
                     COALESCE(
                         ARRAY_AGG(DISTINCT c.id ORDER BY c.id) FILTER (WHERE c.id IS NOT NULL),
                         '{}'::integer[]
@@ -384,6 +409,9 @@ def list_tags(category_id: Optional[int] = None):
                     ) AS category_names
                 FROM tags t
                 LEFT JOIN resource_tags rt ON rt.tag_id = t.id
+                LEFT JOIN resources r_pub
+                    ON r_pub.id = rt.resource_id
+                   AND COALESCE(r_pub.review_status, 'published') = 'published'
                 LEFT JOIN category_tags ct ON ct.tag_id = t.id
                 LEFT JOIN categories c ON c.id = ct.category_id
                 WHERE (%s::integer IS NULL OR EXISTS (
@@ -527,6 +555,14 @@ def create_or_get_user(req: UserCreateRequest):
     return UserItem(id=row[0], username=row[1], display_name=row[2] or row[1])
 
 
+@app.get("/api/resources/pending-count")
+def get_pending_count():
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM resources WHERE review_status = 'pending_review'")
+            return {"pending_count": cur.fetchone()[0]}
+
+
 @app.get("/api/resources", response_model=List[ResourceItem])
 def list_resources(
     q: Optional[str] = None,
@@ -534,11 +570,13 @@ def list_resources(
     category_id: Optional[int] = None,
     user_id: Optional[int] = None,
     sort: Optional[str] = "latest",
+    status: Optional[str] = "published",
     limit: int = 100,
     offset: int = 0,
 ):
     keyword = f"%{q.strip()}%" if q and q.strip() else None
     tag_name = tag.strip() if tag and tag.strip() else None
+    status_filter = None if status == "all" else (status if status in ALLOWED_REVIEW_STATUSES else "published")
     safe_limit = max(1, min(limit, 500))
     safe_offset = max(0, offset)
     order_clause = (
@@ -568,7 +606,9 @@ def list_resources(
                     COALESCE(rat.rating_count, 0) AS rating_count,
                     rat.avg_score,
                     rat.my_score,
-                    COALESCE(cmt.comment_count, 0) AS comment_count
+                    COALESCE(cmt.comment_count, 0) AS comment_count,
+                    COALESCE(r.review_status, 'published') AS review_status,
+                    COALESCE(r.curation_source, 'manual') AS curation_source
                 FROM resources r
                 LEFT JOIN resource_tags rt ON rt.resource_id = r.id
                 LEFT JOIN tags t ON t.id = rt.tag_id
@@ -588,7 +628,8 @@ def list_resources(
                     FROM comments
                     GROUP BY resource_id
                 ) cmt ON cmt.resource_id = r.id
-                WHERE (%s::integer IS NULL OR EXISTS (
+                WHERE (%s::text IS NULL OR COALESCE(r.review_status, 'published') = %s)
+                  AND (%s::integer IS NULL OR EXISTS (
                     SELECT 1
                     FROM resource_tags rt_cat
                     JOIN category_tags ct ON ct.tag_id = rt_cat.tag_id
@@ -607,6 +648,8 @@ def list_resources(
                 """,
                 (
                     user_id,
+                    status_filter,
+                    status_filter,
                     category_id,
                     category_id,
                     tag_name,
@@ -632,6 +675,8 @@ def list_resources(
             source_url=r[5],
             content_type=r[6],
             display_mode=r[7],
+            review_status=r[14],
+            curation_source=r[15],
             tags=list(r[9] or []),
             created_at=r[8].strftime("%Y-%m-%d %H:%M"),
             rating_count=r[10],
@@ -650,6 +695,8 @@ def _validate_and_normalize_resource(req: ResourceCreateRequest):
     clean_source_url = (req.source_url or "").strip()
     content_type = req.content_type if req.content_type in ALLOWED_CONTENT_TYPES else "article"
     display_mode = req.display_mode if req.display_mode in ALLOWED_DISPLAY_MODES else "full_text"
+    review_status = req.review_status if req.review_status in ALLOWED_REVIEW_STATUSES else "published"
+    curation_source = req.curation_source if req.curation_source in ALLOWED_CURATION_SOURCES else "manual"
 
     if not clean_title:
         raise HTTPException(status_code=400, detail="标题不能为空")
@@ -665,7 +712,18 @@ def _validate_and_normalize_resource(req: ResourceCreateRequest):
 
     final_summary = _format_summary(req.summary, clean_content, display_mode)
     clean_tags = list(dict.fromkeys(t.strip() for t in req.tags if t.strip()))
-    return clean_title, clean_content, final_summary, clean_author, clean_source_url, content_type, display_mode, clean_tags
+    return (
+        clean_title,
+        clean_content,
+        final_summary,
+        clean_author,
+        clean_source_url,
+        content_type,
+        display_mode,
+        review_status,
+        curation_source,
+        clean_tags,
+    )
 
 
 def _sync_resource_tags(cur, resource_id: int, clean_tags: List[str], category_id: Optional[int]):
@@ -699,6 +757,8 @@ def create_resource(req: ResourceCreateRequest):
         clean_source_url,
         content_type,
         display_mode,
+        review_status,
+        curation_source,
         clean_tags,
     ) = _validate_and_normalize_resource(req)
 
@@ -706,8 +766,8 @@ def create_resource(req: ResourceCreateRequest):
         with conn.cursor() as cur:
             cur.execute(
                 """INSERT INTO resources
-                   (title, raw_content, summary, author, source_url, content_type, display_mode, tags)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                   (title, raw_content, summary, author, source_url, content_type, display_mode, review_status, curation_source, tags)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                    RETURNING id, created_at""",
                 (
                     clean_title,
@@ -717,6 +777,8 @@ def create_resource(req: ResourceCreateRequest):
                     clean_source_url,
                     content_type,
                     display_mode,
+                    review_status,
+                    curation_source,
                     clean_tags,
                 ),
             )
@@ -734,6 +796,8 @@ def create_resource(req: ResourceCreateRequest):
         source_url=clean_source_url,
         content_type=content_type,
         display_mode=display_mode,
+        review_status=review_status,
+        curation_source=curation_source,
         tags=clean_tags,
         created_at=created_at.strftime("%Y-%m-%d %H:%M"),
         rating_count=0,
@@ -753,6 +817,8 @@ def update_resource(resource_id: int, req: ResourceCreateRequest, user_id: Optio
         clean_source_url,
         content_type,
         display_mode,
+        review_status,
+        curation_source,
         clean_tags,
     ) = _validate_and_normalize_resource(req)
 
@@ -767,6 +833,8 @@ def update_resource(resource_id: int, req: ResourceCreateRequest, user_id: Optio
                        source_url = %s,
                        content_type = %s,
                        display_mode = %s,
+                       review_status = %s,
+                       curation_source = %s,
                        tags = %s
                    WHERE id = %s
                    RETURNING created_at""",
@@ -778,6 +846,8 @@ def update_resource(resource_id: int, req: ResourceCreateRequest, user_id: Optio
                     clean_source_url,
                     content_type,
                     display_mode,
+                    review_status,
+                    curation_source,
                     clean_tags,
                     resource_id,
                 ),
@@ -801,12 +871,206 @@ def update_resource(resource_id: int, req: ResourceCreateRequest, user_id: Optio
         source_url=clean_source_url,
         content_type=content_type,
         display_mode=display_mode,
+        review_status=review_status,
+        curation_source=curation_source,
         tags=clean_tags,
         created_at=created_at.strftime("%Y-%m-%d %H:%M"),
         rating_count=rating_summary.rating_count,
         avg_score=rating_summary.avg_score,
         my_score=rating_summary.my_score,
         comment_count=comment_count,
+    )
+
+
+@app.post("/api/resources/{resource_id}/approve", response_model=ResourceItem)
+def approve_resource(resource_id: int, verify_url: bool = False, user_id: Optional[int] = None):
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT id, title, raw_content, summary, COALESCE(author, ''),
+                          COALESCE(source_url, ''), COALESCE(content_type, 'article'),
+                          COALESCE(display_mode, 'full_text'), COALESCE(curation_source, 'manual'),
+                          created_at
+                   FROM resources WHERE id = %s""",
+                (resource_id,),
+            )
+            row = cur.fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="未找到该内容")
+
+            source_url, display_mode = row[5], row[7]
+            if verify_url and source_url:
+                _verify_url_accessible(source_url, require_body=(display_mode == "full_text"))
+
+            cur.execute(
+                "UPDATE resources SET review_status = 'published' WHERE id = %s",
+                (resource_id,),
+            )
+            cur.execute(
+                """SELECT COALESCE(ARRAY_AGG(t.name ORDER BY t.name), '{}'::text[])
+                   FROM resource_tags rt JOIN tags t ON t.id = rt.tag_id
+                   WHERE rt.resource_id = %s""",
+                (resource_id,),
+            )
+            tags = list(cur.fetchone()[0] or [])
+            rating_summary = _fetch_rating_summary(cur, resource_id, user_id)
+            cur.execute("SELECT COUNT(*) FROM comments WHERE resource_id = %s", (resource_id,))
+            comment_count = cur.fetchone()[0]
+        conn.commit()
+
+    return ResourceItem(
+        id=row[0],
+        title=row[1],
+        content=row[2],
+        summary=_format_summary(row[3], row[2], display_mode),
+        author=row[4],
+        source_url=source_url,
+        content_type=row[6],
+        display_mode=display_mode,
+        review_status="published",
+        curation_source=row[8],
+        tags=tags,
+        created_at=row[9].strftime("%Y-%m-%d %H:%M"),
+        rating_count=rating_summary.rating_count,
+        avg_score=rating_summary.avg_score,
+        my_score=rating_summary.my_score,
+        comment_count=comment_count,
+    )
+
+
+_DILEMMA_STOP_PATTERN = re.compile(r"(如何|怎么|怎样|怎么办|为什么|什么|哪些|总是|经常|感觉|非常|还是|可以|应该|的|了|吗|呢|啊|呀|把|被|在|和|与|我|你|他|是|有)")
+_DILEMMA_SYNONYMS = {
+    "打断": ["时间表", "专注", "注意力"],
+    "会议": ["时间表", "管理者", "专注"],
+    "吵架": ["沟通", "四骑士", "亲密关系"],
+    "冷战": ["沟通", "筑墙", "四骑士"],
+    "伴侣": ["亲密关系", "伴侣", "沟通"],
+    "睡不好": ["睡眠", "节律"],
+    "熬夜": ["睡眠", "精力"],
+    "精力": ["精力", "睡眠"],
+    "理财": ["金钱", "财富", "投资"],
+    "投资": ["金钱", "财富", "投资", "复利"],
+    "看书": ["阅读", "记忆", "笔记"],
+    "忘": ["记忆", "间隔重复", "笔记"],
+    "记忆": ["记忆", "间隔重复"],
+    "线代": ["线性代数", "矩阵", "向量"],
+    "矩阵": ["线性代数", "矩阵"],
+    "微积分": ["微积分", "数学分析", "导数"],
+    "导数": ["微积分", "数学分析"],
+    "职场": ["职业", "工作"],
+    "毕业": ["职业", "专业"],
+    "短视频": ["数字极简", "手机", "注意力"],
+    "戒断": ["数字极简", "注意力"],
+    "手机": ["数字极简", "专注"],
+    "贝叶斯": ["贝叶斯", "概率"],
+    "拖延": ["拖延", "两分钟", "行动"],
+    "阳明": ["阳明", "传习录", "知行合一"],
+    "佛学": ["佛学", "佛教", "金刚经"],
+    "执念": ["佛学", "执念", "金刚经"],
+}
+
+
+def _tokenize_dilemma(query: str) -> tuple[List[str], List[str]]:
+    clean = query.strip().lower()
+    if not clean:
+        return [], []
+
+    direct_tokens: List[str] = []
+    # 提取英文词（如 python）
+    for eng in re.findall(r"[a-z0-9]{2,}", clean):
+        direct_tokens.append(eng)
+
+    # 切分中文短语并生成 2-gram / 3-gram 词块
+    stripped = _DILEMMA_STOP_PATTERN.sub(" ", clean)
+    for span in re.findall(r"[\u4e00-\u9fff]{2,}", stripped):
+        if len(span) <= 4:
+            direct_tokens.append(span)
+        for n in (2, 3):
+            if len(span) >= n:
+                for i in range(len(span) - n + 1):
+                    direct_tokens.append(span[i : i + n])
+
+    direct_tokens = list(dict.fromkeys(direct_tokens))
+    expanded_tokens: List[str] = []
+    for key, syns in _DILEMMA_SYNONYMS.items():
+        if key in clean:
+            expanded_tokens.extend(syns)
+    expanded_tokens = [t for t in dict.fromkeys(expanded_tokens) if t not in direct_tokens]
+    return direct_tokens, expanded_tokens
+
+
+@app.get("/api/recommend", response_model=RecommendResponse)
+def recommend_for_dilemma(q: str, user_id: Optional[int] = None, limit: int = 5):
+    clean_q = q.strip()
+    if not clean_q:
+        raise HTTPException(status_code=400, detail="请输入你想解决的困惑或问题")
+
+    direct_tokens, expanded_tokens = _tokenize_dilemma(clean_q)
+    all_tokens = direct_tokens + expanded_tokens
+    if not all_tokens:
+        return RecommendResponse(query=clean_q, recommended_tags=[], items=[])
+
+    resources = list_resources(user_id=user_id, status="published", limit=500, offset=0)
+    tags_meta = {t.name: t.description for t in list_tags()}
+
+    scored_items: List[RecommendItem] = []
+    tag_scores: dict[str, float] = {}
+
+    for item in resources:
+        score = 0.0
+        reasons: List[str] = []
+        tags_lower = [(t, t.lower(), tags_meta.get(t, "").lower()) for t in item.tags]
+        title_l = item.title.lower()
+        summary_l = item.summary.lower()
+        content_l = item.content.lower()
+
+        matched_tokens = set()
+        for tok in all_tokens:
+            weight_scale = 1.0 if tok in direct_tokens else 0.75
+            hit_here = False
+            for tag_orig, tag_l, tag_desc_l in tags_lower:
+                if tok in tag_l:
+                    score += 6.0 * weight_scale
+                    tag_scores[tag_orig] = tag_scores.get(tag_orig, 0.0) + 6.0 * weight_scale
+                    matched_tokens.add(f"#{tag_orig}")
+                    hit_here = True
+                elif tag_desc_l and tok in tag_desc_l:
+                    score += 2.5 * weight_scale
+                    tag_scores[tag_orig] = tag_scores.get(tag_orig, 0.0) + 2.5 * weight_scale
+                    hit_here = True
+            if tok in title_l:
+                score += 4.0 * weight_scale
+                matched_tokens.add(tok)
+                hit_here = True
+            if tok in summary_l:
+                score += 2.5 * weight_scale
+                matched_tokens.add(tok)
+                hit_here = True
+            if tok in content_l:
+                score += 1.2 * weight_scale
+                if not hit_here:
+                    matched_tokens.add(tok)
+
+        if score > 0:
+            if item.avg_score:
+                score += 0.15 * item.avg_score
+            reasons = [f"匹配：{', '.join(sorted(matched_tokens)[:5])}"]
+            scored_items.append(
+                RecommendItem(resource=item, score=round(score, 2), match_reasons=reasons)
+            )
+
+    scored_items.sort(
+        key=lambda x: (x.score, x.resource.avg_score or 0.0, x.resource.rating_count),
+        reverse=True,
+    )
+    recommended_tags = [
+        name for name, _ in sorted(tag_scores.items(), key=lambda kv: kv[1], reverse=True)[:3]
+    ]
+    safe_limit = max(1, min(limit, 20))
+    return RecommendResponse(
+        query=clean_q,
+        recommended_tags=recommended_tags,
+        items=scored_items[:safe_limit],
     )
 
 

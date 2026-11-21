@@ -263,3 +263,71 @@ def test_metadata_fetch_ssrf_fake_ip_and_body_validation(client, monkeypatch):
         },
     )
     assert hard_blocked.status_code == 400
+
+
+def test_review_queue_approve_and_dilemma_recommend(client):
+    # 1) 工作流写入一条待核验条目，以及一条已发布条目
+    pending_resp = client.post(
+        "/api/resources",
+        json={
+            "title": "未核验工作流草稿：深度工作节奏",
+            "summary": "工作流自动抓取出处，待人工确认",
+            "source_url": "https://example.org/draft-focus",
+            "content_type": "article",
+            "display_mode": "full_text",
+            "content": "这是一段经过提取并等待人工核验的正文内容，用于验证未发布内容不会被公开推荐或计入标签统计。",
+            "tags": ["时间表", "专注"],
+            "review_status": "pending_review",
+            "curation_source": "workflow",
+            "verify_url": False,
+        },
+    )
+    assert pending_resp.status_code == 200
+    pending_item = pending_resp.json()
+    assert pending_item["review_status"] == "pending_review"
+    assert pending_item["curation_source"] == "workflow"
+
+    pub_resp = client.post(
+        "/api/resources",
+        json={
+            "title": "Maker's Schedule, Manager's Schedule",
+            "summary": "解释为什么频繁开会会打断工程师与创作者的连续专注时间。",
+            "source_url": "https://paulgraham.com/makersschedule.html",
+            "content_type": "article",
+            "display_mode": "link_only",
+            "tags": ["时间表", "管理者"],
+            "review_status": "published",
+            "curation_source": "manual",
+            "verify_url": False,
+        },
+    )
+    assert pub_resp.status_code == 200
+    pub_id = pub_resp.json()["id"]
+
+    # 2) 默认列表与推荐不应泄露待核验条目，pending-count 应返回 1
+    assert client.get("/api/resources/pending-count").json()["pending_count"] == 1
+    published_titles = [r["title"] for r in client.get("/api/resources").json()]
+    assert "Maker's Schedule, Manager's Schedule" in published_titles
+    assert "未核验工作流草稿：深度工作节奏" not in published_titles
+
+    pending_list = client.get("/api/resources", params={"status": "pending_review"}).json()
+    assert [r["id"] for r in pending_list] == [pending_item["id"]]
+
+    # 3) 本地离线困境匹配只推荐已发布内容，且命中同义标签并附带可解释匹配原因
+    rec_resp = client.get("/api/recommend", params={"q": "白天老是被会议打断怎么办", "limit": 5})
+    assert rec_resp.status_code == 200
+    rec = rec_resp.json()
+    assert "时间表" in rec["recommended_tags"]
+    assert len(rec["items"]) >= 1
+    assert rec["items"][0]["resource"]["id"] == pub_id
+    assert len(rec["items"][0]["match_reasons"]) >= 1
+
+    # 4) 人工核验发布后，待核验计数清零且正式列表可见
+    approve_resp = client.post(f"/api/resources/{pending_item['id']}/approve")
+    assert approve_resp.status_code == 200
+    assert approve_resp.json()["review_status"] == "published"
+    assert client.get("/api/resources/pending-count").json()["pending_count"] == 0
+
+    published_after = [r["title"] for r in client.get("/api/resources").json()]
+    assert "未核验工作流草稿：深度工作节奏" in published_after
+

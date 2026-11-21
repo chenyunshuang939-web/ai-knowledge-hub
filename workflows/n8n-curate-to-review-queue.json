@@ -1,0 +1,111 @@
+{
+  "name": "AI Knowledge Hub - 自动化采集入待核验队列",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "manual-trigger-1",
+      "name": "手动触发（传入 target_url / category_id / tags）",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8000/api/metadata/fetch",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ url: $json.target_url || 'https://paulgraham.com/makersschedule.html' }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "http-fetch-meta-2",
+      "name": "1. 抓取并校验原链接与正文",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const meta = $input.first().json;\nconst sourceUrl = meta.url || 'https://paulgraham.com/makersschedule.html';\nconst extracted = (meta.content || '').trim();\nconst hasFullText = extracted.length >= 40;\n\nreturn [{\n  json: {\n    title: meta.title || '待补充标题',\n    summary: meta.description || extracted.slice(0, 120) || '由自动化工作流抓取出处，待人工核验摘要与标签。',\n    author: meta.author || '自动化采集',\n    source_url: sourceUrl,\n    content_type: 'article',\n    display_mode: hasFullText ? 'full_text' : 'link_only',\n    content: extracted,\n    tags: ['工作流采集', '待核对标签'],\n    review_status: 'pending_review',\n    curation_source: 'workflow',\n    verify_url: true\n  }\n}];"
+      },
+      "id": "code-normalize-3",
+      "name": "2. 规范化字段并强制进入待核验队列",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8000/api/resources",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "http-save-pending-4",
+      "name": "3. 写入 pending_review 待人工核验",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "手动触发（传入 target_url / category_id / tags）": {
+      "main": [
+        [
+          {
+            "node": "1. 抓取并校验原链接与正文",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. 抓取并校验原链接与正文": {
+      "main": [
+        [
+          {
+            "node": "2. 规范化字段并强制进入待核验队列",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. 规范化字段并强制进入待核验队列": {
+      "main": [
+        [
+          {
+            "node": "3. 写入 pending_review 待人工核验",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}
