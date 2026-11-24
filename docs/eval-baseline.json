@@ -88,5 +88,100 @@
     "query": "手机短视频刷不停如何数字戒断",
     "recommended_tags": ["极简与数字断舍离", "注意力管理"],
     "expected_titles": ["数字极简主义专栏（Study Hacks / Digital Minimalism）"]
+  },
+  {
+    "id": "q16",
+    "query": "总是过度自责怎么和自己和解",
+    "recommended_tags": ["情绪与自我认知"],
+    "expected_titles": ["自我关怀的三大核心要素（Self-Compassion）"]
+  },
+  {
+    "id": "q17",
+    "query": "遇到外部失控打击时怎么保持内心平静",
+    "recommended_tags": ["斯多葛哲学", "情绪与自我认知"],
+    "expected_titles": ["斯多葛哲学完全导论（Stoicism - Stanford Encyclopedia）"]
+  },
+  {
+    "id": "q18",
+    "query": "对生命有限感到焦虑怎样寻找人生意义",
+    "recommended_tags": ["存在主义与人生意义", "情绪与自我认知"],
+    "expected_titles": ["存在主义哲学核心命题（Existentialism - Stanford Encyclopedia）", "耶鲁大学公开课：哲学《死亡》（PHIL 176）"]
+  },
+  {
+    "id": "q19",
+    "query": "脑子一团乱怎么靠写作把想法写清楚",
+    "recommended_tags": ["写作与表达"],
+    "expected_titles": ["写作即思考（Putting Ideas into Words）", "如何写得有用（How to Write Usefully）"]
+  },
+  {
+    "id": "q20",
+    "query": "怎么跳出别人经验和类比回归物理本质去推演",
+    "recommended_tags": ["决策与思维模型", "科学方法论"],
+    "expected_titles": ["第一性原理思考法（First Principles）"]
+  },
+  {
+    "id": "q21",
+    "query": "为什么人一旦给自己贴标签就很难客观讨论",
+    "recommended_tags": ["认知偏差", "决策与思维模型"],
+    "expected_titles": ["保持你的身份认同小而轻（Keep Your Identity Small）"]
+  },
+  {
+    "id": "q22",
+    "query": "想系统自学计算机科学操作系统和算法怎么选书",
+    "recommended_tags": ["系统架构与工程", "数据结构与算法"],
+    "expected_titles": ["Teach Yourself Computer Science（自学计算机科学核心指南）", "MIT 计算机教育中缺失的一课（Missing Semester）"]
+  },
+  {
+    "id": "q23",
+    "query": "越想强行掌控反而适得其反怎么理解无为与顺应自然",
+    "recommended_tags": ["道家思想"],
+    "expected_titles": ["《道德经》中英对照在线原典（老子）", "道家哲学体系深度综述（Daoism - Stanford Encyclopedia）", "《庄子》精校在线原典（庄周）"]
+  },
+  {
+    "id": "q24",
+    "query": "怎么靠每天微小的复利习惯长期改变自己",
+    "recommended_tags": ["习惯与长期主义"],
+    "expected_titles": ["《原子习惯》系统化习惯养成指南（Atomic Habits）", "James Clear：战胜拖延症指南（Procrastination & 2-Minute Rule）"]
+  },
+  {
+    "id": "q25",
+    "query": "什么机会都想接结果精力彻底分散怎么学会拒绝",
+    "recommended_tags": ["决策与思维模型", "注意力管理"],
+    "expected_titles": ["不是“非做不可”，就说“不”（Hell Yeah or No）", "如何虚度时间与金钱（How to Lose Time and Money）"]
+  },
+  {
+    "id": "neg01",
+    "query": "2026年明天黄金期货价格涨跌预测",
+    "recommended_tags": [],
+    "expected_titles": [],
+    "is_negative": true
+  },
+  {
+    "id": "neg02",
+    "query": "特斯拉汽车双离合变速箱漏油怎么维修",
+    "recommended_tags": [],
+    "expected_titles": [],
+    "is_negative": true
+  },
+  {
+    "id": "neg03",
+    "query": "东京迪士尼乐园下周三门票多少钱",
+    "recommended_tags": [],
+    "expected_titles": [],
+    "is_negative": true
+  },
+  {
+    "id": "neg04",
+    "query": "王者荣耀新赛季打野英雄出装攻略",
+    "recommended_tags": [],
+    "expected_titles": [],
+    "is_negative": true
+  },
+  {
+    "id": "neg05",
+    "query": "急性阑尾炎术后三天能吃麻辣火锅吗",
+    "recommended_tags": [],
+    "expected_titles": [],
+    "is_negative": true
   }
 ]

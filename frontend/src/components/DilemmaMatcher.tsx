@@ -104,7 +104,10 @@ export function DilemmaMatcher({
           )}
 
           {dilemmaResult.items.length === 0 ? (
-            <div style={{ fontSize: '13px', color: '#64748b' }}>暂未匹配到高相关已核验内容，建议尝试点击上方分类或补充更具体的关键词。</div>
+            <div style={{ fontSize: '13px', color: '#64748b', backgroundColor: '#fff', padding: '10px 12px', borderRadius: '8px', border: '1px solid #dbeafe' }}>
+              {dilemmaResult.refusal_message ||
+                '暂未匹配到高相关已核验内容，建议尝试点击上方分类或补充更具体的关键词。'}
+            </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               {dilemmaResult.items.map((entry, idx) => (
@@ -123,13 +126,19 @@ export function DilemmaMatcher({
                         {entry.resource.title}
                       </button>
                       <span style={{ fontSize: '11px', padding: '1px 6px', borderRadius: '6px', backgroundColor: '#eff6ff', color: '#1d4ed8' }}>
-                        匹配分 {entry.score}
+                        RRF 分 {entry.score}
                       </span>
                       {entry.resource.avg_score !== null && (
                         <span style={{ fontSize: '11px', color: '#b45309' }}>★ {entry.resource.avg_score}</span>
                       )}
                     </div>
                     <div style={{ fontSize: '12px', color: '#475569', marginBottom: '4px' }}>{entry.resource.summary}</div>
+                    {entry.matched_chunks.length > 0 && (
+                      <div style={{ margin: '6px 0', padding: '6px 10px', backgroundColor: '#f8fafc', borderLeft: '2px solid #60a5fa', borderRadius: '4px', fontSize: '12px', color: '#334155', lineHeight: 1.5 }}>
+                        <span style={{ fontWeight: 600, color: '#1e40af' }}>[{entry.matched_chunks[0].heading}] </span>
+                        {entry.matched_chunks[0].snippet}
+                      </div>
+                    )}
                     {entry.match_reasons.length > 0 && (
                       <div style={{ fontSize: '11px', color: '#047857' }}>
                         命中依据：{entry.match_reasons.join(' · ')}

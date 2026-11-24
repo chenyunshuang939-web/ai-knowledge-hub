@@ -1,13 +1,15 @@
+import math
 import re
-from typing import List
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Tuple
 
-from schemas import RecommendItem, RecommendResponse, ResourceItem
+from schemas import ChunkSnippet, RecommendItem, RecommendResponse, ResourceItem
 
 _DILEMMA_STOP_PATTERN = re.compile(
-    r"(如何|怎么|怎样|怎么办|为什么|什么|哪些|总是|经常|感觉|非常|还是|可以|应该|的|了|吗|呢|啊|呀|把|被|在|和|与|我|你|他|是|有)"
+    r"(如何|怎么|怎样|怎么办|为什么|什么|哪些|总是|经常|感觉|非常|还是|可以|应该|有没有|一下|一点|很多|时候|问题|方法|东西|的|了|吗|呢|啊|呀|把|被|在|和|与|我|你|他|是|有)"
 )
 
-_DILEMMA_SYNONYMS = {
+_DILEMMA_SYNONYMS: Dict[str, List[str]] = {
     "打断": ["时间表", "专注", "注意力"],
     "会议": ["时间表", "管理者", "专注"],
     "吵架": ["沟通", "四骑士", "亲密关系"],
@@ -19,6 +21,9 @@ _DILEMMA_SYNONYMS = {
     "理财": ["金钱", "财富", "投资"],
     "投资": ["金钱", "财富", "投资", "复利"],
     "看书": ["阅读", "记忆", "笔记"],
+    "读完": ["阅读", "记忆", "笔记"],
+    "记不住": ["记忆", "间隔重复", "笔记"],
+    "讲不出": ["费曼", "记忆", "笔记"],
     "忘": ["记忆", "间隔重复", "笔记"],
     "记忆": ["记忆", "间隔重复"],
     "线代": ["线性代数", "矩阵", "向量"],
@@ -30,12 +35,28 @@ _DILEMMA_SYNONYMS = {
     "短视频": ["数字极简", "手机", "注意力"],
     "戒断": ["数字极简", "注意力"],
     "手机": ["数字极简", "专注"],
+    "分心": ["注意力", "专注", "数字极简"],
     "贝叶斯": ["贝叶斯", "概率"],
     "拖延": ["拖延", "两分钟", "行动"],
+    "不敢开始": ["拖延", "两分钟", "行动"],
+    "害怕出错": ["拖延", "行动", "情绪"],
     "阳明": ["阳明", "传习录", "知行合一"],
+    "知行": ["阳明", "传习录", "知行合一"],
     "佛学": ["佛学", "佛教", "金刚经"],
     "执念": ["佛学", "执念", "金刚经"],
+    "内耗": ["情绪", "冥想", "佛学", "阳明"],
+    "焦虑": ["情绪", "睡眠", "注意力"],
 }
+
+
+@dataclass
+class ChunkRow:
+    chunk_id: int
+    resource_id: int
+    chunk_index: int
+    heading: str
+    content: str
+    search_text: str
 
 
 def tokenize_dilemma(query: str) -> tuple[List[str], List[str]]:
@@ -65,18 +86,35 @@ def tokenize_dilemma(query: str) -> tuple[List[str], List[str]]:
     return direct_tokens, expanded_tokens
 
 
-def score_and_recommend(
-    clean_q: str,
+def _make_snippet(text: str, limit: int = 200) -> str:
+    compact = re.sub(r"\s+", " ", text).strip()
+    if len(compact) <= limit:
+        return compact
+    return compact[:limit].rstrip() + "..."
+
+
+def _has_independent_multi_hit(matched_tokens: set[str], bm25: float) -> bool:
+    """要求命中至少两个互不包含的独立词元，且 BM25 达到有效阈值，防止单个偶发 2-gram 误召回。"""
+    if bm25 < 3.6 or len(matched_tokens) < 2:
+        return False
+    # 过滤互为子串的重叠 n-gram（例如 "计算机" 与 "计算" 只算一个概念）
+    ordered = sorted(matched_tokens, key=len, reverse=True)
+    independent: List[str] = []
+    for tok in ordered:
+        if not any(tok in existing for existing in independent):
+            independent.append(tok)
+    return len(independent) >= 2
+
+
+def _score_doc_signals(
     resources: List[ResourceItem],
     tags_meta: dict[str, str],
-    limit: int = 5,
-) -> RecommendResponse:
-    direct_tokens, expanded_tokens = tokenize_dilemma(clean_q)
+    direct_tokens: List[str],
+    expanded_tokens: List[str],
+) -> tuple[dict[int, float], dict[int, set[str]], dict[str, float]]:
     all_tokens = direct_tokens + expanded_tokens
-    if not all_tokens:
-        return RecommendResponse(query=clean_q, recommended_tags=[], items=[])
-
-    scored_items: List[RecommendItem] = []
+    doc_scores: dict[int, float] = {}
+    doc_matches: dict[int, set[str]] = {}
     tag_scores: dict[str, float] = {}
 
     for item in resources:
@@ -86,40 +124,209 @@ def score_and_recommend(
         summary_l = item.summary.lower()
         content_l = item.content.lower()
 
-        matched_tokens = set()
+        matched: set[str] = set()
+        raw_matched: set[str] = set()
+        strong_hits = 0
         for tok in all_tokens:
             weight_scale = 1.0 if tok in direct_tokens else 0.75
-            hit_here = False
+            hit_strong = False
             for tag_orig, tag_l, tag_desc_l in tags_lower:
                 if tok in tag_l:
                     score += 6.0 * weight_scale
                     tag_scores[tag_orig] = tag_scores.get(tag_orig, 0.0) + 6.0 * weight_scale
-                    matched_tokens.add(f"#{tag_orig}")
-                    hit_here = True
+                    matched.add(f"#{tag_orig}")
+                    raw_matched.add(tok)
+                    hit_strong = True
                 elif tag_desc_l and tok in tag_desc_l:
                     score += 2.5 * weight_scale
                     tag_scores[tag_orig] = tag_scores.get(tag_orig, 0.0) + 2.5 * weight_scale
-                    hit_here = True
+                    raw_matched.add(tok)
+                    hit_strong = True
             if tok in title_l:
                 score += 4.0 * weight_scale
-                matched_tokens.add(tok)
-                hit_here = True
+                matched.add(tok)
+                raw_matched.add(tok)
+                hit_strong = True
             if tok in summary_l:
                 score += 2.5 * weight_scale
-                matched_tokens.add(tok)
-                hit_here = True
-            if tok in content_l:
-                score += 1.2 * weight_scale
-                if not hit_here:
-                    matched_tokens.add(tok)
+                matched.add(tok)
+                raw_matched.add(tok)
+                hit_strong = True
+            if hit_strong:
+                strong_hits += 1
+            elif tok in content_l:
+                score += 1.0 * weight_scale
+                matched.add(tok)
+                raw_matched.add(tok)
 
-        if score > 0:
+        # 过滤仅偶发命中 1 个孤立 2-gram 且分值极低的噪声条目
+        ordered_raw = sorted(raw_matched, key=len, reverse=True)
+        independent_raw: List[str] = []
+        for tok in ordered_raw:
+            if not any(tok in ex for ex in independent_raw):
+                independent_raw.append(tok)
+
+        if score > 0 and (
+            len(independent_raw) >= 2
+            or (strong_hits >= 1 and score >= 6.0)
+        ):
             if item.avg_score:
                 score += 0.15 * item.avg_score
-            reasons = [f"匹配：{', '.join(sorted(matched_tokens)[:5])}"]
-            scored_items.append(
-                RecommendItem(resource=item, score=round(score, 2), match_reasons=reasons)
+            doc_scores[item.id] = score
+            doc_matches[item.id] = matched
+
+    return doc_scores, doc_matches, tag_scores
+
+
+def _score_chunks_bm25(
+    chunks: List[ChunkRow],
+    direct_tokens: List[str],
+    expanded_tokens: List[str],
+) -> tuple[dict[int, float], dict[int, List[ChunkSnippet]], dict[int, set[str]]]:
+    """对切片 pool 运行长度归一化 BM25 打分，并提取每篇文章的最佳命中切片。"""
+    if not chunks:
+        return {}, {}, {}
+
+    all_tokens = direct_tokens + expanded_tokens
+    n_chunks = len(chunks)
+    doc_freqs: dict[str, int] = {tok: 0 for tok in all_tokens}
+    lowered_chunks: List[Tuple[ChunkRow, str, str, int]] = []
+    total_len = 0
+
+    for row in chunks:
+        st_l = row.search_text.lower()
+        hd_l = row.heading.lower()
+        # 中文+英文有效字长度作为文档长度近似
+        length = max(40, len(re.sub(r"\s+", "", row.content)))
+        total_len += length
+        lowered_chunks.append((row, st_l, hd_l, length))
+        for tok in all_tokens:
+            if tok in st_l:
+                doc_freqs[tok] += 1
+
+    avg_len = total_len / n_chunks if n_chunks else 200.0
+    k1 = 1.2
+    b = 0.65
+
+    best_resource_score: dict[int, float] = {}
+    resource_matched_tokens: dict[int, set[str]] = {}
+    per_resource_chunks: dict[int, List[Tuple[float, ChunkSnippet]]] = {}
+
+    for row, st_l, hd_l, length in lowered_chunks:
+        bm25 = 0.0
+        chunk_tokens: set[str] = set()
+        for tok in all_tokens:
+            df = doc_freqs[tok]
+            if df == 0:
+                continue
+            tf = st_l.count(tok)
+            if tf <= 0:
+                continue
+            idf = math.log(1.0 + (n_chunks - df + 0.5) / (df + 0.5))
+            norm_tf = (tf * (k1 + 1.0)) / (tf + k1 * (1.0 - b + b * (length / avg_len)))
+            scale = 1.0 if tok in direct_tokens else 0.72
+            heading_bonus = 1.35 if tok in hd_l else 1.0
+            bm25 += idf * norm_tf * scale * heading_bonus
+            chunk_tokens.add(tok)
+
+        if _has_independent_multi_hit(chunk_tokens, bm25):
+            rid = row.resource_id
+            if bm25 > best_resource_score.get(rid, 0.0):
+                best_resource_score[rid] = bm25
+            resource_matched_tokens.setdefault(rid, set()).update(chunk_tokens)
+            per_resource_chunks.setdefault(rid, []).append(
+                (
+                    bm25,
+                    ChunkSnippet(
+                        chunk_id=row.chunk_id,
+                        chunk_index=row.chunk_index,
+                        heading=row.heading,
+                        snippet=_make_snippet(row.content),
+                    ),
+                )
             )
+
+    top_chunks_by_res: dict[int, List[ChunkSnippet]] = {}
+    for rid, scored_list in per_resource_chunks.items():
+        scored_list.sort(key=lambda pair: pair[0], reverse=True)
+        top_chunks_by_res[rid] = [snip for _, snip in scored_list[:2]]
+
+    return best_resource_score, top_chunks_by_res, resource_matched_tokens
+
+
+def score_and_recommend(
+    clean_q: str,
+    resources: List[ResourceItem],
+    tags_meta: dict[str, str],
+    chunks: Optional[List[ChunkRow]] = None,
+    mode: str = "hybrid",
+    limit: int = 5,
+) -> RecommendResponse:
+    direct_tokens, expanded_tokens = tokenize_dilemma(clean_q)
+    if not direct_tokens and not expanded_tokens:
+        return RecommendResponse(
+            query=clean_q,
+            recommended_tags=[],
+            items=[],
+            retrieval_mode=mode,
+            refused=True,
+            refusal_message="请补充更具体的问题关键词或困境描述。",
+        )
+
+    doc_scores, doc_matches, tag_scores = _score_doc_signals(
+        resources, tags_meta, direct_tokens, expanded_tokens
+    )
+    chunk_scores: dict[int, float] = {}
+    top_chunks_by_res: dict[int, List[ChunkSnippet]] = {}
+    chunk_matches: dict[int, set[str]] = {}
+
+    if mode != "doc_only" and chunks:
+        chunk_scores, top_chunks_by_res, chunk_matches = _score_chunks_bm25(
+            chunks, direct_tokens, expanded_tokens
+        )
+
+    resource_by_id = {item.id: item for item in resources}
+    doc_ranked = sorted(doc_scores.keys(), key=lambda rid: doc_scores[rid], reverse=True)
+    chunk_ranked = sorted(chunk_scores.keys(), key=lambda rid: chunk_scores[rid], reverse=True)
+    doc_rank_map = {rid: idx + 1 for idx, rid in enumerate(doc_ranked)}
+    chunk_rank_map = {rid: idx + 1 for idx, rid in enumerate(chunk_ranked)}
+
+    candidate_ids = set(doc_scores.keys()) | set(chunk_scores.keys())
+    scored_items: List[RecommendItem] = []
+
+    for rid in candidate_ids:
+        item = resource_by_id.get(rid)
+        if not item:
+            continue
+
+        d_score = doc_scores.get(rid, 0.0)
+        c_score = chunk_scores.get(rid, 0.0)
+
+        if mode == "doc_only":
+            final_score = d_score
+        else:
+            rrf_doc = (1.0 / (15 + doc_rank_map[rid])) if rid in doc_rank_map else 0.0
+            rrf_chunk = (1.25 / (15 + chunk_rank_map[rid])) if rid in chunk_rank_map else 0.0
+            quality_bonus = 0.002 * (item.avg_score or 0.0)
+            # 缩放 RRF 并叠加少量原始强度作为精细区分度
+            final_score = round((rrf_doc + rrf_chunk + quality_bonus) * 100.0 + 0.15 * d_score + 0.35 * c_score, 2)
+
+        merged_tokens = sorted(doc_matches.get(rid, set()) | chunk_matches.get(rid, set()))[:5]
+        matched_chunks = top_chunks_by_res.get(rid, [])
+        reasons: List[str] = []
+        if merged_tokens:
+            reasons.append(f"匹配：{', '.join(merged_tokens)}")
+        if matched_chunks:
+            reasons.append(f"命中段落：{matched_chunks[0].heading}")
+
+        scored_items.append(
+            RecommendItem(
+                resource=item,
+                score=round(final_score, 2),
+                match_reasons=reasons,
+                matched_chunks=matched_chunks,
+            )
+        )
 
     scored_items.sort(
         key=lambda x: (x.score, x.resource.avg_score or 0.0, x.resource.rating_count),
@@ -129,8 +336,23 @@ def score_and_recommend(
         name for name, _ in sorted(tag_scores.items(), key=lambda kv: kv[1], reverse=True)[:3]
     ]
     safe_limit = max(1, min(limit, 20))
+    top_items = scored_items[:safe_limit]
+
+    if not top_items:
+        return RecommendResponse(
+            query=clean_q,
+            recommended_tags=recommended_tags,
+            items=[],
+            retrieval_mode="hybrid_chunk_rrf" if mode != "doc_only" else "doc_only",
+            refused=True,
+            refusal_message="站内已核验知识库暂未覆盖该问题，为避免无依据推荐已停止强行匹配。",
+        )
+
     return RecommendResponse(
         query=clean_q,
         recommended_tags=recommended_tags,
-        items=scored_items[:safe_limit],
+        items=top_items,
+        retrieval_mode="hybrid_chunk_rrf" if mode != "doc_only" else "doc_only",
+        refused=False,
+        refusal_message="",
     )

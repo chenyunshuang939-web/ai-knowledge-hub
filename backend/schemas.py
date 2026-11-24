@@ -138,16 +138,27 @@ class ResourceCreateRequest(BaseModel):
     verify_url: bool = False
 
 
+class ChunkSnippet(BaseModel):
+    chunk_id: int
+    chunk_index: int
+    heading: str
+    snippet: str
+
+
 class RecommendItem(BaseModel):
     resource: ResourceItem
     score: float
     match_reasons: List[str]
+    matched_chunks: List[ChunkSnippet] = []
 
 
 class RecommendResponse(BaseModel):
     query: str
     recommended_tags: List[str]
     items: List[RecommendItem]
+    retrieval_mode: str = "hybrid_chunk_rrf"
+    refused: bool = False
+    refusal_message: str = ""
 
 
 class UrlMetadataRequest(BaseModel):

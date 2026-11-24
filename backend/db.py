@@ -5,6 +5,8 @@ from pathlib import Path
 import psycopg
 from dotenv import load_dotenv
 
+from services.chunker import backfill_missing_chunks
+
 # 加载上一级根目录中的 .env 文件
 env_path = Path(__file__).resolve().parent.parent / ".env"
 load_dotenv(dotenv_path=env_path)
@@ -110,6 +112,29 @@ def ensure_schema():
                     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
                     UNIQUE (user_id, resource_id)
                 );
+                CREATE TABLE IF NOT EXISTS resource_chunks (
+                    id SERIAL PRIMARY KEY,
+                    resource_id INTEGER NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+                    chunk_index INTEGER NOT NULL,
+                    heading VARCHAR(255) NOT NULL DEFAULT '',
+                    content TEXT NOT NULL,
+                    search_text TEXT NOT NULL,
+                    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE (resource_id, chunk_index)
+                );
+                ALTER TABLE resource_chunks ADD COLUMN IF NOT EXISTS chunk_index INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE resource_chunks ADD COLUMN IF NOT EXISTS heading VARCHAR(255) NOT NULL DEFAULT '';
+                ALTER TABLE resource_chunks ADD COLUMN IF NOT EXISTS content TEXT NOT NULL DEFAULT '';
+                ALTER TABLE resource_chunks ADD COLUMN IF NOT EXISTS search_text TEXT NOT NULL DEFAULT '';
+                ALTER TABLE resource_chunks ADD COLUMN IF NOT EXISTS created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP;
+                DO $$
+                BEGIN
+                    ALTER TABLE resource_chunks ALTER COLUMN chunk_text DROP NOT NULL;
+                EXCEPTION WHEN undefined_column THEN
+                    NULL;
+                END $$;
+                CREATE UNIQUE INDEX IF NOT EXISTS uq_resource_chunks_res_idx
+                    ON resource_chunks (resource_id, chunk_index);
             """)
 
             # 仅在尚无用户时初始化默认读者账号
@@ -145,4 +170,5 @@ def ensure_schema():
                 WHERE BTRIM(t.tag) <> ''
                 ON CONFLICT DO NOTHING;
             """)
+            backfill_missing_chunks(cur)
         conn.commit()

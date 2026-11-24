@@ -36,7 +36,7 @@ def setup_test_db():
     main.DB_DSN = TEST_DSN
     with psycopg.connect(TEST_DSN) as conn:
         conn.execute(
-            "DROP TABLE IF EXISTS user_bookmarks, comments, ratings, resource_tags, category_tags, tags, categories, users, resources CASCADE"
+            "DROP TABLE IF EXISTS resource_chunks, user_bookmarks, comments, ratings, resource_tags, category_tags, tags, categories, users, resources CASCADE"
         )
         conn.commit()
     main.ensure_schema()
@@ -47,7 +47,7 @@ def setup_test_db():
 def reset_data_between_tests():
     with psycopg.connect(TEST_DSN) as conn:
         conn.execute(
-            "TRUNCATE TABLE user_bookmarks, comments, ratings, resource_tags, category_tags, tags, resources RESTART IDENTITY CASCADE"
+            "TRUNCATE TABLE resource_chunks, user_bookmarks, comments, ratings, resource_tags, category_tags, tags, resources RESTART IDENTITY CASCADE"
         )
         conn.execute("DELETE FROM users WHERE username <> 'default'")
         conn.execute("DELETE FROM categories WHERE id > 8")

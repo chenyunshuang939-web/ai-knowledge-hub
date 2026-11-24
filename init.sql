@@ -80,3 +80,15 @@ CREATE TABLE IF NOT EXISTS user_bookmarks (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (user_id, resource_id)
 );
+
+-- 10. 内容切片表：为 Phase 2 段落级检索与引用溯源提供结构化上下文切片
+CREATE TABLE IF NOT EXISTS resource_chunks (
+    id SERIAL PRIMARY KEY,
+    resource_id INTEGER NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+    chunk_index INTEGER NOT NULL,
+    heading VARCHAR(255) NOT NULL DEFAULT '',
+    content TEXT NOT NULL,
+    search_text TEXT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (resource_id, chunk_index)
+);

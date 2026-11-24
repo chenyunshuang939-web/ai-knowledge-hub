@@ -17,7 +17,8 @@ from schemas import (
     UrlMetadataRequest,
     UrlMetadataResponse,
 )
-from services.recommender import score_and_recommend
+from services.chunker import sync_resource_chunks
+from services.recommender import ChunkRow, score_and_recommend
 from services.url_fetcher import extract_url_metadata, verify_url_accessible
 
 router = APIRouter()
@@ -319,6 +320,7 @@ def create_resource(req: ResourceCreateRequest):
             row = cur.fetchone()
             resource_id, created_at = row[0], row[1]
             _sync_resource_tags(cur, resource_id, clean_tags, req.category_id)
+            sync_resource_chunks(cur, resource_id)
         conn.commit()
 
     return ResourceItem(
@@ -390,6 +392,7 @@ def update_resource(resource_id: int, req: ResourceCreateRequest, user_id: Optio
             if not row:
                 raise HTTPException(status_code=404, detail="未找到该内容")
             _sync_resource_tags(cur, resource_id, clean_tags, req.category_id)
+            sync_resource_chunks(cur, resource_id)
         conn.commit()
 
     return get_resource(resource_id, user_id=user_id)
@@ -416,6 +419,7 @@ def approve_resource(resource_id: int, verify_url: bool = False, user_id: Option
                 "UPDATE resources SET review_status = 'published' WHERE id = %s",
                 (resource_id,),
             )
+            sync_resource_chunks(cur, resource_id)
         conn.commit()
 
     return get_resource(resource_id, user_id=user_id)
@@ -440,15 +444,77 @@ def delete_resource(resource_id: int):
     return {"message": "删除成功", "id": resource_id}
 
 
+@router.get("/api/chunks/stats")
+def get_chunk_stats():
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT COUNT(*) FROM resources WHERE COALESCE(review_status, 'published') = 'published'"
+            )
+            published_resources = cur.fetchone()[0]
+            cur.execute(
+                """
+                SELECT COUNT(*), COUNT(DISTINCT rc.resource_id)
+                FROM resource_chunks rc
+                JOIN resources r ON r.id = rc.resource_id
+                WHERE COALESCE(r.review_status, 'published') = 'published'
+                """
+            )
+            total_chunks, indexed_resources = cur.fetchone()
+    return {
+        "published_resources": published_resources,
+        "indexed_resources": indexed_resources,
+        "total_chunks": total_chunks,
+    }
+
+
 @router.get("/api/recommend", response_model=RecommendResponse)
-def recommend_for_dilemma(q: str, user_id: Optional[int] = None, limit: int = 5):
+def recommend_for_dilemma(
+    q: str,
+    user_id: Optional[int] = None,
+    mode: str = "hybrid",
+    limit: int = 5,
+):
     clean_q = q.strip()
     if not clean_q:
         raise HTTPException(status_code=400, detail="请输入你想解决的困惑或问题")
 
     resources = list_resources(user_id=user_id, status="published", limit=500, offset=0)
     tags_meta = {t.name: t.description for t in list_tags()}
-    return score_and_recommend(clean_q, resources, tags_meta, limit=limit)
+
+    chunks: List[ChunkRow] = []
+    if mode != "doc_only":
+        with get_db_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT rc.id, rc.resource_id, rc.chunk_index, rc.heading, rc.content, rc.search_text
+                    FROM resource_chunks rc
+                    JOIN resources r ON r.id = rc.resource_id
+                    WHERE COALESCE(r.review_status, 'published') = 'published'
+                    ORDER BY rc.resource_id ASC, rc.chunk_index ASC
+                    """
+                )
+                chunks = [
+                    ChunkRow(
+                        chunk_id=row[0],
+                        resource_id=row[1],
+                        chunk_index=row[2],
+                        heading=row[3],
+                        content=row[4],
+                        search_text=row[5],
+                    )
+                    for row in cur.fetchall()
+                ]
+
+    return score_and_recommend(
+        clean_q,
+        resources,
+        tags_meta,
+        chunks=chunks,
+        mode=mode,
+        limit=limit,
+    )
 
 
 @router.post("/api/metadata/fetch", response_model=UrlMetadataResponse)

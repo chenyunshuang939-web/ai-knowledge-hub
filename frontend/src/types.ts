@@ -92,14 +92,25 @@ export interface ResourceItem {
   bookmark_updated_at: string | null;
 }
 
+export interface ChunkSnippet {
+  chunk_id: number;
+  chunk_index: number;
+  heading: string;
+  snippet: string;
+}
+
 export interface RecommendItem {
   resource: ResourceItem;
   score: number;
   match_reasons: string[];
+  matched_chunks: ChunkSnippet[];
 }
 
 export interface RecommendResponse {
   query: string;
   recommended_tags: string[];
   items: RecommendItem[];
+  retrieval_mode: string;
+  refused: boolean;
+  refusal_message: string;
 }

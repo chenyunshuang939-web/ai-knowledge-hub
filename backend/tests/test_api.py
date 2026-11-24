@@ -420,3 +420,68 @@ def test_single_resource_deeplink_and_user_bookmarks(client):
         "done": 0,
     }
 
+
+def test_chunk_indexing_isolation_and_hybrid_grounding(client):
+    # 1) 待核验内容不得进入切片索引池
+    pending = client.post(
+        "/api/resources",
+        json={
+            "title": "草稿切片隔离测试",
+            "content": "## 草稿小节\n这是一段尚未经过人工审核核验的工作流草稿正文，不能在正式切片推荐中被命中。",
+            "tags": ["工作流"],
+            "review_status": "pending_review",
+            "curation_source": "workflow",
+            "verify_url": False,
+        },
+    ).json()
+    stats0 = client.get("/api/chunks/stats").json()
+    assert stats0["total_chunks"] == 0
+    assert stats0["indexed_resources"] == 0
+
+    # 2) 已发布的多章节长文应自动切出多个上下文增强切片
+    long_markdown = (
+        "## 引言：为什么要保护连续注意力\n"
+        + ("碎片化沟通会打断深度思考的建立过程。" * 15)
+        + "\n\n## 核心实战：两小时免打扰时间块\n"
+        + ("每天固定在上午预留两小时关闭即时通讯与弹窗提醒，专门攻克核心编程难题与复盘笔记。" * 10)
+    )
+    pub = client.post(
+        "/api/resources",
+        json={
+            "title": "深度专注实战手记",
+            "summary": "关于如何保护整块工作时间的实践笔记。",
+            "content": long_markdown,
+            "tags": ["注意力管理"],
+            "review_status": "published",
+            "verify_url": False,
+        },
+    ).json()
+    stats1 = client.get("/api/chunks/stats").json()
+    assert stats1["indexed_resources"] == 1
+    assert stats1["total_chunks"] >= 2
+
+    # 3) 混合检索能精准命中深层章节切片并返回 matched_chunks 引用依据
+    rec = client.get(
+        "/api/recommend",
+        params={"q": "如何关闭即时通讯弹窗留出免打扰时间块攻克难题", "mode": "hybrid"},
+    ).json()
+    assert rec["refused"] is False
+    assert len(rec["items"]) >= 1
+    top = rec["items"][0]
+    assert top["resource"]["id"] == pub["id"]
+    assert len(top["matched_chunks"]) >= 1
+    assert "时间块" in top["matched_chunks"][0]["heading"]
+    assert "免打扰" in top["matched_chunks"][0]["snippet"] or "即时通讯" in top["matched_chunks"][0]["snippet"]
+
+    # 4) 无关超纲问题应触发拒答保护，避免强行拼凑无关文章
+    neg = client.get("/api/recommend", params={"q": "特斯拉汽车双离合变速箱漏油怎么维修"}).json()
+    assert neg["refused"] is True
+    assert neg["items"] == []
+    assert len(neg["refusal_message"]) > 0
+
+    # 5) 待核验条目审批发布后应自动补建切片
+    assert client.post(f"/api/resources/{pending['id']}/approve").status_code == 200
+    stats2 = client.get("/api/chunks/stats").json()
+    assert stats2["indexed_resources"] == 2
+    assert stats2["total_chunks"] > stats1["total_chunks"]
+
