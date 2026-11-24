@@ -11,6 +11,9 @@ from schemas import (
     ALLOWED_CURATION_SOURCES,
     ALLOWED_DISPLAY_MODES,
     ALLOWED_REVIEW_STATUSES,
+    RagAskRequest,
+    RagAskResponse,
+    RagStatusResponse,
     RecommendResponse,
     ResourceCreateRequest,
     ResourceItem,
@@ -18,6 +21,7 @@ from schemas import (
     UrlMetadataResponse,
 )
 from services.chunker import sync_resource_chunks
+from services.rag_service import ask_rag_grounded, get_rag_status
 from services.recommender import ChunkRow, score_and_recommend
 from services.url_fetcher import extract_url_metadata, verify_url_accessible
 
@@ -468,6 +472,31 @@ def get_chunk_stats():
     }
 
 
+def _load_published_chunks() -> List[ChunkRow]:
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT rc.id, rc.resource_id, rc.chunk_index, rc.heading, rc.content, rc.search_text
+                FROM resource_chunks rc
+                JOIN resources r ON r.id = rc.resource_id
+                WHERE COALESCE(r.review_status, 'published') = 'published'
+                ORDER BY rc.resource_id ASC, rc.chunk_index ASC
+                """
+            )
+            return [
+                ChunkRow(
+                    chunk_id=row[0],
+                    resource_id=row[1],
+                    chunk_index=row[2],
+                    heading=row[3],
+                    content=row[4],
+                    search_text=row[5],
+                )
+                for row in cur.fetchall()
+            ]
+
+
 @router.get("/api/recommend", response_model=RecommendResponse)
 def recommend_for_dilemma(
     q: str,
@@ -481,31 +510,7 @@ def recommend_for_dilemma(
 
     resources = list_resources(user_id=user_id, status="published", limit=500, offset=0)
     tags_meta = {t.name: t.description for t in list_tags()}
-
-    chunks: List[ChunkRow] = []
-    if mode != "doc_only":
-        with get_db_connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    SELECT rc.id, rc.resource_id, rc.chunk_index, rc.heading, rc.content, rc.search_text
-                    FROM resource_chunks rc
-                    JOIN resources r ON r.id = rc.resource_id
-                    WHERE COALESCE(r.review_status, 'published') = 'published'
-                    ORDER BY rc.resource_id ASC, rc.chunk_index ASC
-                    """
-                )
-                chunks = [
-                    ChunkRow(
-                        chunk_id=row[0],
-                        resource_id=row[1],
-                        chunk_index=row[2],
-                        heading=row[3],
-                        content=row[4],
-                        search_text=row[5],
-                    )
-                    for row in cur.fetchall()
-                ]
+    chunks = _load_published_chunks() if mode != "doc_only" else []
 
     return score_and_recommend(
         clean_q,
@@ -515,6 +520,23 @@ def recommend_for_dilemma(
         mode=mode,
         limit=limit,
     )
+
+
+@router.get("/api/rag/status", response_model=RagStatusResponse)
+def rag_status():
+    return get_rag_status()
+
+
+@router.post("/api/rag/ask", response_model=RagAskResponse)
+def rag_ask(req: RagAskRequest):
+    clean_q = req.query.strip()
+    if not clean_q:
+        raise HTTPException(status_code=400, detail="请输入你想解决的困惑或问题")
+
+    resources = list_resources(user_id=req.user_id, status="published", limit=500, offset=0)
+    tags_meta = {t.name: t.description for t in list_tags()}
+    chunks = _load_published_chunks()
+    return ask_rag_grounded(clean_q, resources, tags_meta, chunks, top_k=req.top_k)
 
 
 @router.post("/api/metadata/fetch", response_model=UrlMetadataResponse)

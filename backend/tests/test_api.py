@@ -485,3 +485,118 @@ def test_chunk_indexing_isolation_and_hybrid_grounding(client):
     assert stats2["indexed_resources"] == 2
     assert stats2["total_chunks"] > stats1["total_chunks"]
 
+
+def test_rag_ask_grounded_citations_and_refusal(client, monkeypatch):
+    import json as _json
+    from services import rag_service
+
+    pub = client.post(
+        "/api/resources",
+        json={
+            "title": "Maker's Schedule, Manager's Schedule",
+            "summary": "解释为什么频繁开会会打断连续专注时间，建议将会议集中排期。",
+            "content": "## 保护创造者时间表\n频繁碎片化的会议会直接毁掉工程师半天的深度编程时间，建议采用办公时间集中处理沟通。",
+            "tags": ["注意力管理", "时间表"],
+            "review_status": "published",
+            "verify_url": False,
+        },
+    ).json()
+
+    # 1) 未配置 DEEPSEEK_API_KEY 时对命中问题返回 503，对超纲题直接前置拒答（不调用大模型）
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    assert client.get("/api/rag/status").json()["configured"] is False
+
+    pre_refusal = client.post("/api/rag/ask", json={"query": "特斯拉汽车双离合变速箱漏油怎么维修"})
+    assert pre_refusal.status_code == 200
+    assert pre_refusal.json()["refused"] is True
+
+    no_key_resp = client.post("/api/rag/ask", json={"query": "开会总打断深度编程怎么办"})
+    assert no_key_resp.status_code == 503
+
+    # 2) 配置假密钥并 Mock DeepSeek 响应，验证引用索引校验（过滤幻觉编号 [99]，保留有效 [1]）
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test-mock")
+    assert client.get("/api/rag/status").json()["configured"] is True
+
+    class _FakeResp:
+        def __init__(self, payload: dict):
+            self._raw = _json.dumps(payload, ensure_ascii=False).encode("utf-8")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return self._raw
+
+    def _mock_llm_valid(*args, **kwargs):
+        return _FakeResp(
+            {
+                "choices": [
+                    {
+                        "message": {
+                            "content": _json.dumps(
+                                {
+                                    "refused": False,
+                                    "refusal_reason": "",
+                                    "summary": "会议打断了创造者的连续整块时间 [1]。",
+                                    "action_items": [
+                                        {
+                                            "title": "将沟通集中到固定办公时间",
+                                            "detail": "减少白天零散会议，为深度开发留出整段连续时间块。",
+                                            "citation_indices": [1, 99],
+                                        },
+                                        {
+                                            "title": "完全无依据建议（应被服务端拦截）",
+                                            "detail": "这条只引用了不存在的编号。",
+                                            "citation_indices": [99],
+                                        },
+                                    ],
+                                },
+                                ensure_ascii=False,
+                            )
+                        }
+                    }
+                ]
+            }
+        )
+
+    monkeypatch.setattr(rag_service.urllib.request, "urlopen", _mock_llm_valid)
+    rag_ok = client.post("/api/rag/ask", json={"query": "开会总打断深度编程怎么办"})
+    assert rag_ok.status_code == 200
+    body = rag_ok.json()
+    assert body["refused"] is False
+    assert len(body["action_items"]) == 1
+    assert body["action_items"][0]["citation_indices"] == [1]
+    assert len(body["citations"]) == 1
+    assert body["citations"][0]["resource_id"] == pub["id"]
+
+    # 3) 当模型语义判断不相关并输出 refused=true 时，透传拒答原因
+    def _mock_llm_refusal(*args, **kwargs):
+        return _FakeResp(
+            {
+                "choices": [
+                    {
+                        "message": {
+                            "content": _json.dumps(
+                                {
+                                    "refused": True,
+                                    "refusal_reason": "站内资料未覆盖该问题，拒绝猜测。",
+                                    "summary": "",
+                                    "action_items": [],
+                                },
+                                ensure_ascii=False,
+                            )
+                        }
+                    }
+                ]
+            }
+        )
+
+    monkeypatch.setattr(rag_service.urllib.request, "urlopen", _mock_llm_refusal)
+    rag_ref = client.post("/api/rag/ask", json={"query": "开会总打断深度编程怎么办"})
+    assert rag_ref.status_code == 200
+    assert rag_ref.json()["refused"] is True
+    assert "拒绝猜测" in rag_ref.json()["refusal_reason"]
+

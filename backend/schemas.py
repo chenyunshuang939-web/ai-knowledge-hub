@@ -174,3 +174,45 @@ class UrlMetadataResponse(BaseModel):
     content: str
     content_valid: bool
     content_warning: str
+
+
+class RagStatusResponse(BaseModel):
+    configured: bool
+    model: str
+    base_url: str
+
+
+class RagAskRequest(BaseModel):
+    query: str
+    user_id: Optional[int] = None
+    top_k: int = 5
+
+
+class RagCitation(BaseModel):
+    citation_index: int
+    resource_id: int
+    title: str
+    author: str
+    source_url: str
+    display_mode: str
+    chunk_id: Optional[int] = None
+    heading: str = ""
+    quote: str = ""
+
+
+class RagActionItem(BaseModel):
+    title: str
+    detail: str
+    citation_indices: List[int]
+
+
+class RagAskResponse(BaseModel):
+    query: str
+    refused: bool
+    refusal_reason: str = ""
+    summary: str = ""
+    action_items: List[RagActionItem] = []
+    citations: List[RagCitation] = []
+    recommended_tags: List[str] = []
+    model: str = ""
+    latency_ms: int = 0

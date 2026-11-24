@@ -560,6 +560,21 @@ export default function App() {
     });
   };
 
+  const handleOpenResourceById = async (resourceId: number) => {
+    const existing = resources.find((r) => r.id === resourceId);
+    if (existing) {
+      setSelectedItem(existing);
+      return;
+    }
+    try {
+      const userQs = currentUserId !== null ? `?user_id=${currentUserId}` : '';
+      const item = await requestJson<ResourceItem>(`/resources/${resourceId}${userQs}`, undefined, '读取内容失败');
+      setSelectedItem(item);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : '读取原文失败');
+    }
+  };
+
   return (
     <div style={{ maxWidth: '960px', margin: '0 auto', padding: '24px', fontFamily: 'system-ui, sans-serif', color: '#1f2937' }}>
       <HeaderBar
@@ -603,6 +618,7 @@ export default function App() {
         currentUserId={currentUserId}
         onSelectTag={handleCardTagClick}
         onOpenResource={setSelectedItem}
+        onOpenResourceById={handleOpenResourceById}
       />
 
       {/* 次要入口：关键词搜索 */}

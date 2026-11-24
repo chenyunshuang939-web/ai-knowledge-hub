@@ -114,3 +114,39 @@ export interface RecommendResponse {
   refused: boolean;
   refusal_message: string;
 }
+
+export interface RagStatusResponse {
+  configured: boolean;
+  model: string;
+  base_url: string;
+}
+
+export interface RagCitation {
+  citation_index: number;
+  resource_id: number;
+  title: string;
+  author: string;
+  source_url: string;
+  display_mode: DisplayMode;
+  chunk_id: number | null;
+  heading: string;
+  quote: string;
+}
+
+export interface RagActionItem {
+  title: string;
+  detail: string;
+  citation_indices: number[];
+}
+
+export interface RagAskResponse {
+  query: string;
+  refused: boolean;
+  refusal_reason: string;
+  summary: string;
+  action_items: RagActionItem[];
+  citations: RagCitation[];
+  recommended_tags: string[];
+  model: string;
+  latency_ms: number;
+}
