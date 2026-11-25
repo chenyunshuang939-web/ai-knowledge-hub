@@ -46,6 +46,7 @@ export function HeaderBar({
   return (
     <>
       <header
+        className="jade-panel"
         style={{
           display: 'flex',
           justifyContent: 'space-between',
@@ -53,24 +54,21 @@ export function HeaderBar({
           flexWrap: 'wrap',
           gap: '12px',
           marginBottom: '24px',
-          borderBottom: '1px solid #e5e7eb',
-          paddingBottom: '12px',
+          padding: '14px 18px',
         }}
       >
-        <h1 style={{ fontSize: '24px', fontWeight: 'bold', margin: 0 }}>
+        <h1 style={{ fontSize: '22px', fontWeight: 'bold', margin: 0, color: '#0f172a' }}>
           知识精选 · 从一个具体问题开始
         </h1>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <button
             type="button"
+            className="jade-btn"
             onClick={onToggleBookmarkTab}
             style={{
               fontSize: '12px',
-              padding: '5px 10px',
-              borderRadius: '6px',
-              cursor: 'pointer',
-              border: bookmarkFilter !== 'none' ? '1px solid #059669' : '1px solid #cbd5e1',
-              backgroundColor: bookmarkFilter !== 'none' ? '#ecfdf5' : '#fff',
+              padding: '6px 11px',
+              borderColor: bookmarkFilter !== 'none' ? 'rgba(16, 185, 129, 0.55)' : undefined,
               color: bookmarkFilter !== 'none' ? '#047857' : '#334155',
               fontWeight: bookmarkFilter !== 'none' ? 600 : 500,
             }}
@@ -79,17 +77,14 @@ export function HeaderBar({
           </button>
           <button
             type="button"
+            className="jade-btn"
             onClick={onToggleReviewTab}
             style={{
               fontSize: '12px',
-              padding: '5px 10px',
-              borderRadius: '6px',
-              cursor: 'pointer',
-              border: reviewStatusTab === 'pending_review' ? '1px solid #d97706' : '1px solid #cbd5e1',
-              backgroundColor:
-                reviewStatusTab === 'pending_review' ? '#fef3c7' : pendingCount > 0 ? '#fffbeb' : '#fff',
+              padding: '6px 11px',
+              borderColor: reviewStatusTab === 'pending_review' ? 'rgba(217, 119, 6, 0.55)' : undefined,
               color: reviewStatusTab === 'pending_review' || pendingCount > 0 ? '#92400e' : '#334155',
-              fontWeight: pendingCount > 0 || reviewStatusTab === 'pending_review' ? 600 : 400,
+              fontWeight: pendingCount > 0 || reviewStatusTab === 'pending_review' ? 600 : 500,
             }}
           >
             {reviewStatusTab === 'pending_review' ? '← 返回已发布精选' : `待核验队列（${pendingCount}）`}
@@ -98,15 +93,13 @@ export function HeaderBar({
             当前读者：
             <select
               aria-label="当前读者"
+              className="jade-input"
               value={currentUserId ?? ''}
               onChange={(e) => onSwitchUser(Number(e.target.value))}
               style={{
                 marginLeft: '6px',
                 padding: '5px 8px',
-                borderRadius: '6px',
-                border: '1px solid #cbd5e1',
                 fontSize: '13px',
-                backgroundColor: '#fff',
               }}
             >
               {users.map((u) => (
@@ -118,15 +111,12 @@ export function HeaderBar({
           </label>
           <button
             type="button"
+            className="jade-btn"
             onClick={() => setShowNewUser((prev) => !prev)}
             style={{
               fontSize: '12px',
-              color: '#2563eb',
-              background: 'none',
-              border: '1px solid #bfdbfe',
-              borderRadius: '6px',
-              padding: '5px 10px',
-              cursor: 'pointer',
+              color: '#1d4ed8',
+              padding: '6px 10px',
             }}
           >
             {showNewUser ? '取消' : '+ 新建/切换读者'}

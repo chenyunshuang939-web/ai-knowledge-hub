@@ -622,30 +622,33 @@ export default function App() {
       />
 
       {/* 次要入口：关键词搜索 */}
-      <section style={{ backgroundColor: '#f8fafc', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', marginBottom: '28px' }}>
-        <form onSubmit={handleSearch} style={{ display: 'flex', gap: '10px' }}>
+      <section className="jade-panel" style={{ padding: '16px 20px', marginBottom: '28px' }}>
+        <form onSubmit={handleSearch} style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           <input
             type="text"
+            className="jade-input"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             aria-label="在当前条件下搜索"
-            placeholder="在当前大类/标签下搜索标题、摘要或正文..."
-            style={{ flex: 1, padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px' }}
+            placeholder="在当前大类/标签下搜索标题、摘要或正文（支持空格多词）..."
+            style={{ flex: 1, minWidth: '220px', padding: '10px 14px', fontSize: '14px' }}
           />
           <button
             type="submit"
-            style={{ padding: '10px 20px', backgroundColor: '#2563eb', color: '#fff', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: '500' }}
+            className="jade-btn-primary"
+            style={{ padding: '10px 20px' }}
           >
             搜索
           </button>
           {(searchQuery || appliedQuery) && (
             <button
               type="button"
+              className="jade-btn"
               onClick={() => {
                 setSearchQuery('');
                 setAppliedQuery('');
               }}
-              style={{ padding: '10px 16px', backgroundColor: '#e2e8f0', color: '#334155', border: 'none', borderRadius: '8px', cursor: 'pointer' }}
+              style={{ padding: '10px 16px' }}
             >
               重置
             </button>

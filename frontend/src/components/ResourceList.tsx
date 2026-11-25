@@ -157,15 +157,16 @@ export function ResourceList({
       {appliedQuery && <p style={{ fontSize: '13px', marginBottom: '12px' }}>搜索关键词：{appliedQuery}</p>}
 
       {resources.length === 0 && !loading && !loadError ? (
-        <div style={{ textAlign: 'center', padding: '40px', color: '#9ca3af', border: '1px dashed #d1d5db', borderRadius: '10px' }}>
+        <div className="jade-panel" style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>
           当前条件下没有内容。你可以切换大类或标签，或展开上方收录表单添加内容。
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '16px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '18px' }}>
           {resources.map((item) => (
             <div
               key={item.id}
-              style={{ border: '1px solid #e5e7eb', borderRadius: '10px', padding: '16px', backgroundColor: '#fff', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
+              className="jade-card"
+              style={{ padding: '18px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
             >
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '8px', flexWrap: 'wrap' }}>
@@ -263,7 +264,7 @@ export function ResourceList({
                     实践笔记：{item.bookmark_note}
                   </div>
                 )}
-                <div style={{ marginBottom: '10px', padding: '8px 10px', backgroundColor: '#f8fafc', borderRadius: '8px' }}>
+                <div className="jade-subcard" style={{ marginBottom: '10px', padding: '8px 10px' }}>
                   <StarRatingControl
                     item={item}
                     disabled={ratingLoadingId === item.id || currentUserId === null}

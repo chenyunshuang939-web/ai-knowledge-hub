@@ -145,11 +145,13 @@ export function ReadingModal({
   return (
     <div
       onClick={onClose}
-      style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', zIndex: 50 }}
+      className="jade-modal-backdrop"
+      style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', zIndex: 50 }}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        style={{ backgroundColor: '#fff', borderRadius: '12px', maxWidth: '680px', width: '100%', maxHeight: '80vh', overflowY: 'auto', padding: '24px' }}
+        className="jade-modal"
+        style={{ maxWidth: '700px', width: '100%', maxHeight: '82vh', overflowY: 'auto', padding: '26px' }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
           <div>

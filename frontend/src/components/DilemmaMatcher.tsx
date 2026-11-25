@@ -80,7 +80,7 @@ export function DilemmaMatcher({
   };
 
   return (
-    <section style={{ backgroundColor: '#eff6ff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #bfdbfe', marginBottom: '20px' }}>
+    <section className="jade-panel-accent" style={{ padding: '18px 20px', marginBottom: '22px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
         <div>
           <h2 style={{ fontSize: '16px', margin: '0 0 2px 0', color: '#1e3a8a' }}>
@@ -95,32 +95,36 @@ export function DilemmaMatcher({
       <form onSubmit={handleRecommend} style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
         <input
           type="text"
+          className="jade-input"
           value={dilemmaQuery}
           onChange={(e) => setDilemmaQuery(e.target.value)}
           aria-label="输入你的具体困境"
           placeholder="例如：白天老是被会议打断写不了代码、看了很多书却记不住、和伴侣一沟通就吵架..."
-          style={{ flex: 1, minWidth: '240px', padding: '10px 14px', borderRadius: '8px', border: '1px solid #93c5fd', fontSize: '14px', backgroundColor: '#fff' }}
+          style={{ flex: 1, minWidth: '240px', padding: '10px 14px', fontSize: '14px' }}
         />
         <button
           type="submit"
+          className="jade-btn-primary"
           disabled={dilemmaLoading}
-          style={{ padding: '10px 16px', backgroundColor: '#1d4ed8', color: '#fff', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: 500 }}
+          style={{ padding: '10px 16px' }}
         >
           {dilemmaLoading ? '检索中...' : '切片检索'}
         </button>
         <button
           type="button"
+          className="jade-btn-emerald"
           disabled={ragLoading || !dilemmaQuery.trim()}
           onClick={handleAskRag}
-          style={{ padding: '10px 16px', backgroundColor: '#059669', color: '#fff', border: 'none', borderRadius: '8px', cursor: ragLoading || !dilemmaQuery.trim() ? 'not-allowed' : 'pointer', fontWeight: 600 }}
+          style={{ padding: '10px 16px', cursor: ragLoading || !dilemmaQuery.trim() ? 'not-allowed' : 'pointer', fontWeight: 600 }}
         >
           {ragLoading ? 'DeepSeek 综合中...' : '✨ AI 综合解答'}
         </button>
         {(dilemmaQuery || dilemmaResult || ragResult) && (
           <button
             type="button"
+            className="jade-btn"
             onClick={handleClear}
-            style={{ padding: '10px 14px', backgroundColor: '#e2e8f0', color: '#334155', border: 'none', borderRadius: '8px', cursor: 'pointer' }}
+            style={{ padding: '10px 14px' }}
           >
             清空
           </button>
@@ -134,7 +138,14 @@ export function DilemmaMatcher({
       )}
 
       {ragResult && (
-        <div style={{ marginTop: '14px', padding: '14px 16px', borderRadius: '10px', backgroundColor: ragResult.refused ? '#fffbeb' : '#ffffff', border: ragResult.refused ? '1px solid #fde68a' : '1px solid #a7f3d0' }}>
+        <div
+          className="jade-card"
+          style={{
+            marginTop: '14px',
+            padding: '16px 18px',
+            borderColor: ragResult.refused ? 'rgba(253, 230, 138, 0.9)' : 'rgba(167, 243, 208, 0.85)',
+          }}
+        >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
             <span style={{ fontSize: '13px', fontWeight: 700, color: ragResult.refused ? '#92400e' : '#065f46' }}>
               {ragResult.refused ? '⚠ 已触发站内强引用拒答保护' : '✨ 基于站内已核验资料的行动建议（DeepSeek RAG）'}
@@ -252,7 +263,8 @@ export function DilemmaMatcher({
               {dilemmaResult.items.map((entry, idx) => (
                 <div
                   key={entry.resource.id}
-                  style={{ backgroundColor: '#fff', border: '1px solid #dbeafe', borderRadius: '8px', padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}
+                  className="jade-card"
+                  style={{ padding: '12px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}
                 >
                   <div style={{ flex: 1 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '4px' }}>

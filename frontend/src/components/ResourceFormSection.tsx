@@ -144,7 +144,7 @@ export function ResourceFormSection({
   };
 
   return (
-    <section style={{ marginBottom: '32px', backgroundColor: '#fff', padding: '20px', borderRadius: '12px', border: '1px solid #e5e7eb' }}>
+    <section className="jade-panel" style={{ marginBottom: '32px', padding: '20px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
         <button
           type="button"
@@ -164,8 +164,9 @@ export function ResourceFormSection({
         {editingResource !== null && (
           <button
             type="button"
+            className="jade-btn"
             onClick={onCancelEdit}
-            style={{ fontSize: '12px', color: '#64748b', background: '#f1f5f9', border: 'none', borderRadius: '6px', padding: '4px 10px', cursor: 'pointer' }}
+            style={{ fontSize: '12px', color: '#64748b', padding: '4px 10px' }}
           >
             取消编辑
           </button>
@@ -174,23 +175,25 @@ export function ResourceFormSection({
 
       {formOpen && (
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '14px' }}>
-          <div style={{ fontSize: '12px', color: '#475569', backgroundColor: '#f8fafc', padding: '8px 12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+          <div className="jade-subcard" style={{ fontSize: '12px', color: '#475569', padding: '8px 12px' }}>
             精选标准：回答具体问题 · 论据或推理清楚 · 提供新理解或可用方法 · 注明适用边界
           </div>
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
             <input
               type="url"
+              className="jade-input"
               value={sourceUrl}
               onChange={(e) => setSourceUrl(e.target.value)}
               placeholder={displayMode === 'link_only' ? '原文链接（必填，粘贴后可点击右侧自动读取信息）' : '原文链接（选填，粘贴后可点击右侧自动读取信息）'}
               required={displayMode === 'link_only'}
-              style={{ flex: 1, minWidth: '240px', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px' }}
+              style={{ flex: 1, minWidth: '240px', padding: '10px 14px', fontSize: '14px' }}
             />
             <button
               type="button"
+              className="jade-btn"
               disabled={fetchingMeta}
               onClick={handleFetchUrlMetadata}
-              style={{ padding: '10px 14px', backgroundColor: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe', borderRadius: '8px', cursor: fetchingMeta ? 'not-allowed' : 'pointer', fontSize: '13px', fontWeight: 500 }}
+              style={{ padding: '10px 14px', color: '#1d4ed8', cursor: fetchingMeta ? 'not-allowed' : 'pointer', fontSize: '13px', fontWeight: 500 }}
             >
               {fetchingMeta ? '读取中...' : '自动读取信息'}
             </button>
@@ -203,17 +206,19 @@ export function ResourceFormSection({
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
             <input
               type="text"
+              className="jade-input"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="内容标题（必填）"
               required
-              style={{ flex: 2, minWidth: '220px', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px' }}
+              style={{ flex: 2, minWidth: '220px', padding: '10px 14px', fontSize: '14px' }}
             />
             <select
               aria-label="内容形式"
+              className="jade-input"
               value={contentType}
               onChange={(e) => setContentType(e.target.value as ContentType)}
-              style={{ padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px', backgroundColor: '#fff' }}
+              style={{ padding: '10px 12px', fontSize: '14px' }}
             >
               <option value="article">文章</option>
               <option value="answer">精选回答</option>
@@ -222,9 +227,10 @@ export function ResourceFormSection({
             </select>
             <select
               aria-label="展示方式"
+              className="jade-input"
               value={displayMode}
               onChange={(e) => setDisplayMode(e.target.value as DisplayMode)}
-              style={{ padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px', backgroundColor: '#fff' }}
+              style={{ padding: '10px 12px', fontSize: '14px' }}
             >
               <option value="full_text">站内完整展示</option>
               <option value="link_only">版权受限 · 仅展示外链</option>
@@ -233,25 +239,28 @@ export function ResourceFormSection({
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
             <input
               type="text"
+              className="jade-input"
               value={author}
               onChange={(e) => setAuthor(e.target.value)}
               placeholder="作者 / 来源（选填，如：阮一峰、知乎）"
-              style={{ flex: 1, minWidth: '180px', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px' }}
+              style={{ flex: 1, minWidth: '180px', padding: '10px 14px', fontSize: '14px' }}
             />
             <input
               type="text"
+              className="jade-input"
               value={tagsInput}
               onChange={(e) => setTagsInput(e.target.value)}
               placeholder="具体标签（逗号分隔，如：注意力管理, 数学）"
-              style={{ flex: 2, minWidth: '220px', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px' }}
+              style={{ flex: 2, minWidth: '220px', padding: '10px 14px', fontSize: '14px' }}
             />
           </div>
           <textarea
             rows={2}
+            className="jade-input"
             value={summary}
             onChange={(e) => setSummary(e.target.value)}
             placeholder="内容介绍 / 推荐理由（建议说明：讨论什么问题、适合谁、为什么值得看；留空则自动截取正文）"
-            style={{ padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px', resize: 'vertical' }}
+            style={{ padding: '10px 14px', fontSize: '14px', resize: 'vertical' }}
           />
           {selectedCategory && (
             <div style={{ fontSize: '12px', color: '#64748b' }}>
@@ -260,6 +269,7 @@ export function ResourceFormSection({
           )}
           <textarea
             rows={4}
+            className="jade-input"
             value={content}
             onChange={(e) => setContent(e.target.value)}
             placeholder={
@@ -268,7 +278,7 @@ export function ResourceFormSection({
                 : '选填：可留空，或填写少量精彩节选/个人笔记...'
             }
             required={displayMode === 'full_text'}
-            style={{ padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px', resize: 'vertical' }}
+            style={{ padding: '10px 14px', fontSize: '14px', resize: 'vertical' }}
           />
           {sourceUrl.trim() && (
             <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#475569', cursor: 'pointer' }}>
@@ -283,16 +293,18 @@ export function ResourceFormSection({
           <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
             <button
               type="submit"
+              className="jade-btn-emerald"
               disabled={submitting}
-              style={{ padding: '10px 22px', backgroundColor: '#059669', color: '#fff', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: '500' }}
+              style={{ padding: '10px 22px' }}
             >
               {submitting ? '保存中...' : editingResource !== null ? '保存修改' : '保存到数据库'}
             </button>
             {editingResource !== null && (
               <button
                 type="button"
+                className="jade-btn"
                 onClick={onCancelEdit}
-                style={{ padding: '10px 16px', backgroundColor: '#e2e8f0', color: '#334155', border: 'none', borderRadius: '8px', cursor: 'pointer' }}
+                style={{ padding: '10px 16px' }}
               >
                 取消编辑
               </button>
