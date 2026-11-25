@@ -157,6 +157,8 @@ class RecommendResponse(BaseModel):
     recommended_tags: List[str]
     items: List[RecommendItem]
     retrieval_mode: str = "hybrid_chunk_rrf"
+    low_confidence: bool = False
+    notice: str = ""
     refused: bool = False
     refusal_message: str = ""
 

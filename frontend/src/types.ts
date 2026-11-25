@@ -111,6 +111,8 @@ export interface RecommendResponse {
   recommended_tags: string[];
   items: RecommendItem[];
   retrieval_mode: string;
+  low_confidence: boolean;
+  notice: string;
   refused: boolean;
   refusal_message: string;
 }

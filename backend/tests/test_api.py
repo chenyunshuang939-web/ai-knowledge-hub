@@ -617,3 +617,30 @@ def test_rag_ask_grounded_citations_and_refusal(client, monkeypatch):
     assert short_rec["refused"] is False
     assert any("如何阅读一本书" in it["resource"]["title"] for it in short_rec["items"])
 
+    # 5) 关键词搜索支持空格多词拆解跨字段匹配，且单字/弱相关按相关性排序返回而非空拒绝
+    multi_kw = client.get("/api/resources", params={"q": "阅读 笔记"}).json()
+    assert any("如何阅读一本书" in r["title"] for r in multi_kw)
+
+    single_char = client.get("/api/recommend", params={"q": "读"}).json()
+    assert single_char["refused"] is False
+    assert len(single_char["items"]) >= 1
+    assert any("如何阅读一本书" in it["resource"]["title"] for it in single_char["items"])
+
+    # 6) 归属到某大类的标签内容，按大类名也能召回
+    cats = client.get("/api/categories").json()
+    psych_cat_id = next(c["id"] for c in cats if c["name"] == "心理")
+    psych_res = client.post(
+        "/api/resources",
+        json={
+            "title": "自我接纳练习",
+            "content": "当你感到自责和情绪低落时，练习像对待好朋友一样温和对待自己。",
+            "tags": ["情绪自省"],
+            "category_id": psych_cat_id,
+            "verify_url": False,
+        },
+    )
+    assert psych_res.status_code == 200
+    cat_rec = client.get("/api/recommend", params={"q": "心理"}).json()
+    assert cat_rec["refused"] is False
+    assert any("自我接纳练习" in it["resource"]["title"] for it in cat_rec["items"])
+

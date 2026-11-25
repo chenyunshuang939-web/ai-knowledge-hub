@@ -239,10 +239,15 @@ export function DilemmaMatcher({
           {dilemmaResult.items.length === 0 ? (
             <div style={{ fontSize: '13px', color: '#64748b', backgroundColor: '#fff', padding: '10px 12px', borderRadius: '8px', border: '1px solid #dbeafe' }}>
               {dilemmaResult.refusal_message ||
-                '暂未匹配到高相关已核验内容，建议尝试点击上方分类或补充更具体的关键词。'}
+                '暂未匹配到相关已核验内容，建议尝试点击上方分类或补充更具体的关键词。'}
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {dilemmaResult.low_confidence && dilemmaResult.notice && (
+                <div style={{ fontSize: '12px', color: '#92400e', backgroundColor: '#fffbeb', padding: '7px 10px', borderRadius: '6px', border: '1px solid #fde68a' }}>
+                  {dilemmaResult.notice}
+                </div>
+              )}
               {dilemmaResult.items.map((entry, idx) => (
                 <div
                   key={entry.resource.id}

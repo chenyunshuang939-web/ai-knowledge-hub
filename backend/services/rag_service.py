@@ -142,6 +142,7 @@ def ask_rag_grounded(
     resources: List[ResourceItem],
     tags_meta: dict[str, str],
     chunks: List[ChunkRow],
+    tag_to_categories: Optional[dict[str, List[str]]] = None,
     top_k: int = 5,
 ) -> RagAskResponse:
     started = time.perf_counter()
@@ -151,6 +152,7 @@ def ask_rag_grounded(
         resources,
         tags_meta,
         chunks=chunks,
+        tag_to_categories=tag_to_categories,
         mode="hybrid",
         limit=safe_top_k,
     )
@@ -167,6 +169,15 @@ def ask_rag_grounded(
         )
 
     if not api_key or api_key == "your_deepseek_api_key_here":
+        if rec.low_confidence:
+            return RagAskResponse(
+                query=clean_q,
+                refused=True,
+                refusal_reason="仅检索到弱相关内容且未配置 DeepSeek API 进行语义核验，已自动拦截。",
+                recommended_tags=rec.recommended_tags,
+                model=model,
+                latency_ms=int((time.perf_counter() - started) * 1000),
+            )
         raise HTTPException(
             status_code=503,
             detail="尚未配置 DEEPSEEK_API_KEY，请在 .env 中填入有效密钥后重试",

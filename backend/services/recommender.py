@@ -69,10 +69,11 @@ class ChunkRow:
     search_text: str
 
 
-def tokenize_dilemma(query: str) -> tuple[List[str], List[str]]:
+def tokenize_dilemma(query: str) -> tuple[List[str], List[str], List[str]]:
+    """返回 (direct_tokens, expanded_tokens, loose_chars_and_words)。"""
     clean = query.strip().lower()
     if not clean:
-        return [], []
+        return [], [], []
 
     direct_tokens: List[str] = []
     for eng in re.findall(r"[a-z0-9]{2,}", clean):
@@ -93,7 +94,17 @@ def tokenize_dilemma(query: str) -> tuple[List[str], List[str]]:
         if key in clean:
             expanded_tokens.extend(syns)
     expanded_tokens = [t for t in dict.fromkeys(expanded_tokens) if t not in direct_tokens]
-    return direct_tokens, expanded_tokens
+
+    # 宽松兜底特征：单汉字/短词 + 英文词（去停用词后），保证单字如 "学" 或口语提问也能按相关性排序
+    loose_units = list(
+        dict.fromkeys(
+            re.findall(r"[a-z0-9]+|[\u4e00-\u9fff]", stripped)
+        )
+    )
+    if not loose_units:
+        loose_units = list(dict.fromkeys(re.findall(r"[a-z0-9]+|[\u4e00-\u9fff]", clean)))
+
+    return direct_tokens, expanded_tokens, loose_units
 
 
 def _make_snippet(text: str, limit: int = 200) -> str:
@@ -123,6 +134,7 @@ def _passes_chunk_threshold(matched_tokens: set[str], bm25: float, is_short_quer
 def _score_doc_signals(
     resources: List[ResourceItem],
     tags_meta: dict[str, str],
+    tag_to_categories: dict[str, List[str]],
     direct_tokens: List[str],
     expanded_tokens: List[str],
     is_short_query: bool,
@@ -134,7 +146,15 @@ def _score_doc_signals(
 
     for item in resources:
         score = 0.0
-        tags_lower = [(t, t.lower(), tags_meta.get(t, "").lower()) for t in item.tags]
+        tags_info = [
+            (
+                t,
+                t.lower(),
+                tags_meta.get(t, "").lower(),
+                [c.lower() for c in tag_to_categories.get(t, [])],
+            )
+            for t in item.tags
+        ]
         title_l = item.title.lower()
         summary_l = item.summary.lower()
         content_l = item.content.lower()
@@ -145,11 +165,17 @@ def _score_doc_signals(
         for tok in all_tokens:
             weight_scale = 1.0 if tok in direct_tokens else 0.75
             hit_strong = False
-            for tag_orig, tag_l, tag_desc_l in tags_lower:
+            for tag_orig, tag_l, tag_desc_l, cat_names_l in tags_info:
                 if tok in tag_l:
                     score += 6.0 * weight_scale
                     tag_scores[tag_orig] = tag_scores.get(tag_orig, 0.0) + 6.0 * weight_scale
                     matched.add(f"#{tag_orig}")
+                    raw_matched.add(tok)
+                    hit_strong = True
+                elif any(tok in cn for cn in cat_names_l):
+                    score += 3.2 * weight_scale
+                    tag_scores[tag_orig] = tag_scores.get(tag_orig, 0.0) + 3.2 * weight_scale
+                    matched.add(f"大类:{tok}")
                     raw_matched.add(tok)
                     hit_strong = True
                 elif tag_desc_l and tok in tag_desc_l:
@@ -207,7 +233,6 @@ def _score_chunks_bm25(
     for row in chunks:
         st_l = row.search_text.lower()
         hd_l = row.heading.lower()
-        # 中文+英文有效字长度作为文档长度近似
         length = max(40, len(re.sub(r"\s+", "", row.content)))
         total_len += length
         lowered_chunks.append((row, st_l, hd_l, length))
@@ -265,28 +290,127 @@ def _score_chunks_bm25(
     return best_resource_score, top_chunks_by_res, resource_matched_tokens
 
 
+def _score_loose_relevance(
+    resources: List[ResourceItem],
+    chunks: List[ChunkRow],
+    tags_meta: dict[str, str],
+    tag_to_categories: dict[str, List[str]],
+    loose_units: List[str],
+    limit: int,
+) -> tuple[List[RecommendItem], List[str]]:
+    """兜底宽松相关性排序：当高精度词汇未命中时，基于单字/短词/大类重叠给出相关度排序结果。"""
+    if not loose_units or not resources:
+        return [], []
+
+    chunks_by_res: dict[int, List[ChunkRow]] = {}
+    for ch in chunks:
+        chunks_by_res.setdefault(ch.resource_id, []).append(ch)
+
+    scored: List[RecommendItem] = []
+    tag_scores: dict[str, float] = {}
+
+    for item in resources:
+        score = 0.0
+        matched_units: List[str] = []
+        tags_text = " ".join(
+            f"{t} {tags_meta.get(t, '')} {' '.join(tag_to_categories.get(t, []))}" for t in item.tags
+        ).lower()
+        title_l = item.title.lower()
+        summary_l = item.summary.lower()
+        body_l = item.content.lower()
+
+        for unit in loose_units:
+            hit = False
+            if unit in tags_text:
+                score += 2.2
+                hit = True
+                for t in item.tags:
+                    if unit in t.lower() or any(unit in c.lower() for c in tag_to_categories.get(t, [])):
+                        tag_scores[t] = tag_scores.get(t, 0.0) + 2.2
+            if unit in title_l:
+                score += 1.8
+                hit = True
+            if unit in summary_l:
+                score += 1.0
+                hit = True
+            if not hit and unit in body_l:
+                score += 0.4
+                hit = True
+            if hit:
+                matched_units.append(unit)
+
+        if score <= 0:
+            continue
+
+        # 过滤完全随机 1 个孤立低权字的纯偶然碰撞；若输入本身仅 1 字且命中标题/标签则放行
+        is_single_unit_query = len(loose_units) <= 1
+        if (not is_single_unit_query and len(matched_units) < 2 and score < 2.2) or (
+            is_single_unit_query and score < 1.5
+        ):
+            continue
+
+        if item.avg_score:
+            score += 0.1 * item.avg_score
+
+        res_chunks = chunks_by_res.get(item.id, [])
+        best_snippets: List[ChunkSnippet] = []
+        if res_chunks:
+            best_ch = max(
+                res_chunks,
+                key=lambda ch: sum(1 for u in loose_units if u in ch.search_text.lower()),
+            )
+            best_snippets = [
+                ChunkSnippet(
+                    chunk_id=best_ch.chunk_id,
+                    chunk_index=best_ch.chunk_index,
+                    heading=best_ch.heading,
+                    snippet=_make_snippet(best_ch.content),
+                )
+            ]
+
+        scored.append(
+            RecommendItem(
+                resource=item,
+                score=round(score, 2),
+                match_reasons=[f"弱相关特征：{', '.join(matched_units[:5])}"],
+                matched_chunks=best_snippets,
+            )
+        )
+
+    scored.sort(
+        key=lambda x: (x.score, x.resource.avg_score or 0.0, x.resource.rating_count),
+        reverse=True,
+    )
+    rec_tags = [name for name, _ in sorted(tag_scores.items(), key=lambda kv: kv[1], reverse=True)[:3]]
+    return scored[:limit], rec_tags
+
+
 def score_and_recommend(
     clean_q: str,
     resources: List[ResourceItem],
     tags_meta: dict[str, str],
     chunks: Optional[List[ChunkRow]] = None,
+    tag_to_categories: Optional[dict[str, List[str]]] = None,
     mode: str = "hybrid",
     limit: int = 5,
 ) -> RecommendResponse:
-    direct_tokens, expanded_tokens = tokenize_dilemma(clean_q)
-    if not direct_tokens and not expanded_tokens:
+    direct_tokens, expanded_tokens, loose_units = tokenize_dilemma(clean_q)
+    if not direct_tokens and not expanded_tokens and not loose_units:
         return RecommendResponse(
             query=clean_q,
             recommended_tags=[],
             items=[],
             retrieval_mode=mode,
+            low_confidence=False,
+            notice="",
             refused=True,
-            refusal_message="请补充更具体的问题关键词或困境描述。",
+            refusal_message="请补充有效的中文或英文关键词。",
         )
 
+    cat_map = tag_to_categories or {}
     is_short_query = _count_independent_tokens(direct_tokens) <= 1
     doc_scores, doc_matches, tag_scores = _score_doc_signals(
-        resources, tags_meta, direct_tokens, expanded_tokens, is_short_query
+        resources, tags_meta, cat_map, direct_tokens, expanded_tokens, is_short_query
     )
     chunk_scores: dict[int, float] = {}
     top_chunks_by_res: dict[int, List[ChunkSnippet]] = {}
@@ -320,7 +444,6 @@ def score_and_recommend(
             rrf_doc = (1.0 / (15 + doc_rank_map[rid])) if rid in doc_rank_map else 0.0
             rrf_chunk = (1.25 / (15 + chunk_rank_map[rid])) if rid in chunk_rank_map else 0.0
             quality_bonus = 0.002 * (item.avg_score or 0.0)
-            # 缩放 RRF 并叠加少量原始强度作为精细区分度
             final_score = round((rrf_doc + rrf_chunk + quality_bonus) * 100.0 + 0.15 * d_score + 0.35 * c_score, 2)
 
         merged_tokens = sorted(doc_matches.get(rid, set()) | chunk_matches.get(rid, set()))[:5]
@@ -350,21 +473,41 @@ def score_and_recommend(
     safe_limit = max(1, min(limit, 20))
     top_items = scored_items[:safe_limit]
 
-    if not top_items:
+    if top_items:
         return RecommendResponse(
             query=clean_q,
             recommended_tags=recommended_tags,
-            items=[],
+            items=top_items,
             retrieval_mode="hybrid_chunk_rrf" if mode != "doc_only" else "doc_only",
-            refused=True,
-            refusal_message="站内已核验知识库暂未覆盖该问题，为避免无依据推荐已停止强行匹配。",
+            low_confidence=False,
+            notice="",
+            refused=False,
+            refusal_message="",
+        )
+
+    # Tier 3 宽松相关性兜底：只要输入存在相关特征，就不直接返回空，而是按相关度排序并提示“延伸相关”
+    loose_items, loose_tags = _score_loose_relevance(
+        resources, chunks or [], tags_meta, cat_map, loose_units, safe_limit
+    )
+    if loose_items:
+        return RecommendResponse(
+            query=clean_q,
+            recommended_tags=loose_tags,
+            items=loose_items,
+            retrieval_mode="loose_relevance_fallback",
+            low_confidence=True,
+            notice="未找到高精度精确匹配，以下按相关度由高到低展示可能相关的延伸内容：",
+            refused=False,
+            refusal_message="",
         )
 
     return RecommendResponse(
         query=clean_q,
-        recommended_tags=recommended_tags,
-        items=top_items,
+        recommended_tags=[],
+        items=[],
         retrieval_mode="hybrid_chunk_rrf" if mode != "doc_only" else "doc_only",
-        refused=False,
-        refusal_message="",
+        low_confidence=True,
+        notice="",
+        refused=True,
+        refusal_message="站内已核验知识库暂无与该输入任何字面或主题相关的已发布内容。",
     )

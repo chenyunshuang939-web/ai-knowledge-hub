@@ -74,7 +74,23 @@ def _query_resources(
     limit: int = 100,
     offset: int = 0,
 ) -> List[ResourceItem]:
-    keyword = f"%{q.strip()}%" if q and q.strip() else None
+    keyword_terms = [t for t in re.split(r"\s+", q.strip()) if t][:6] if q and q.strip() else []
+    keyword_clauses = []
+    keyword_params: List[str] = []
+    for term in keyword_terms:
+        pat = f"%{term}%"
+        keyword_clauses.append(
+            """AND (
+                r.title ILIKE %s OR r.summary ILIKE %s OR r.raw_content ILIKE %s OR r.author ILIKE %s
+                OR EXISTS (
+                    SELECT 1 FROM resource_tags rt_kw
+                    JOIN tags t_kw ON t_kw.id = rt_kw.tag_id
+                    WHERE rt_kw.resource_id = r.id AND t_kw.name ILIKE %s
+                )
+            )"""
+        )
+        keyword_params.extend([pat, pat, pat, pat, pat])
+    keyword_sql = "\n                  ".join(keyword_clauses)
     tag_name = tag.strip() if tag and tag.strip() else None
     status_filter = None if status == "all" else (status if status in ALLOWED_REVIEW_STATUSES else "published")
     bookmark_filter = bookmark if bookmark in ("all", *ALLOWED_BOOKMARK_STATUSES) else None
@@ -154,7 +170,7 @@ def _query_resources(
                     JOIN tags t_tag ON t_tag.id = rt_tag.tag_id
                     WHERE rt_tag.resource_id = r.id AND t_tag.name = %s
                 ))
-                  AND (%s::text IS NULL OR r.title ILIKE %s OR r.summary ILIKE %s OR r.raw_content ILIKE %s OR r.author ILIKE %s)
+                  {keyword_sql}
                 GROUP BY r.id, rat.rating_count, rat.avg_score, rat.my_score, cmt.comment_count, ub.status, ub.note, ub.updated_at
                 ORDER BY {order_clause}
                 LIMIT %s OFFSET %s
@@ -173,11 +189,7 @@ def _query_resources(
                     category_id,
                     tag_name,
                     tag_name,
-                    keyword,
-                    keyword,
-                    keyword,
-                    keyword,
-                    keyword,
+                    *keyword_params,
                     safe_limit,
                     safe_offset,
                 ),
@@ -509,7 +521,9 @@ def recommend_for_dilemma(
         raise HTTPException(status_code=400, detail="请输入你想解决的困惑或问题")
 
     resources = list_resources(user_id=user_id, status="published", limit=500, offset=0)
-    tags_meta = {t.name: t.description for t in list_tags()}
+    all_tags = list_tags()
+    tags_meta = {t.name: t.description for t in all_tags}
+    tag_to_categories = {t.name: t.category_names for t in all_tags}
     chunks = _load_published_chunks() if mode != "doc_only" else []
 
     return score_and_recommend(
@@ -517,6 +531,7 @@ def recommend_for_dilemma(
         resources,
         tags_meta,
         chunks=chunks,
+        tag_to_categories=tag_to_categories,
         mode=mode,
         limit=limit,
     )
@@ -534,9 +549,18 @@ def rag_ask(req: RagAskRequest):
         raise HTTPException(status_code=400, detail="请输入你想解决的困惑或问题")
 
     resources = list_resources(user_id=req.user_id, status="published", limit=500, offset=0)
-    tags_meta = {t.name: t.description for t in list_tags()}
+    all_tags = list_tags()
+    tags_meta = {t.name: t.description for t in all_tags}
+    tag_to_categories = {t.name: t.category_names for t in all_tags}
     chunks = _load_published_chunks()
-    return ask_rag_grounded(clean_q, resources, tags_meta, chunks, top_k=req.top_k)
+    return ask_rag_grounded(
+        clean_q,
+        resources,
+        tags_meta,
+        chunks,
+        tag_to_categories=tag_to_categories,
+        top_k=req.top_k,
+    )
 
 
 @router.post("/api/metadata/fetch", response_model=UrlMetadataResponse)

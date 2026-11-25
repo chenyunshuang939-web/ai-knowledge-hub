@@ -71,7 +71,7 @@ def _eval_mode(client: TestClient, cases: list[dict], mode: str) -> dict:
     for case in neg_cases:
         if mode in ("doc_only", "hybrid"):
             rec_data = client.get("/api/recommend", params={"q": case["query"], "mode": mode, "limit": 5}).json()
-            if rec_data.get("refused") or len(rec_data.get("items", [])) == 0:
+            if rec_data.get("refused") or rec_data.get("low_confidence") or len(rec_data.get("items", [])) == 0:
                 refused_ok += 1
             else:
                 false_positives.append(
