@@ -176,9 +176,10 @@ export function CategoryTagNav({
           </form>
         )}
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
           <button
             type="button"
+            className={`jade-cat-pill${selectedCategoryId === null ? ' is-active' : ''}`}
             aria-pressed={selectedCategoryId === null}
             onClick={() => handleSelectCategory(null)}
             style={categoryButtonStyle(selectedCategoryId === null)}
@@ -189,6 +190,7 @@ export function CategoryTagNav({
             <button
               key={cat.id}
               type="button"
+              className={`jade-cat-pill${selectedCategoryId === cat.id ? ' is-active' : ''}`}
               aria-pressed={selectedCategoryId === cat.id}
               onClick={() => handleSelectCategory(cat.id)}
               title={cat.description || cat.name}
@@ -201,7 +203,11 @@ export function CategoryTagNav({
       </section>
 
       {/* 第二层：细分标签导航 */}
-      <section aria-labelledby="tags-heading" style={{ marginBottom: '24px', padding: '16px', backgroundColor: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+      <section
+        aria-labelledby="tags-heading"
+        className="jade-surface"
+        style={{ marginBottom: '24px', padding: '18px', borderRadius: '14px' }}
+      >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
           <div>
             <h2 id="tags-heading" style={{ fontSize: '16px', margin: 0 }}>
@@ -272,9 +278,10 @@ export function CategoryTagNav({
           </form>
         )}
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
           <button
             type="button"
+            className={`jade-tag-pill${selectedTag === null ? ' is-active' : ''}`}
             aria-pressed={selectedTag === null}
             onClick={() => handleSelectTag(null)}
             style={tagButtonStyle(selectedTag === null)}
@@ -287,6 +294,7 @@ export function CategoryTagNav({
               <button
                 key={tagItem.id}
                 type="button"
+                className={`jade-tag-pill${selectedTag === tagItem.name ? ' is-active' : ''}`}
                 aria-pressed={selectedTag === tagItem.name}
                 onClick={() => handleSelectTag(tagItem.name)}
                 title={tagItem.description || tagItem.name}
@@ -366,7 +374,8 @@ export function CategoryTagNav({
                   activeTagObj.category_names.map((name) => (
                     <span
                       key={name}
-                      style={{ display: 'inline-block', marginLeft: '6px', padding: '2px 8px', backgroundColor: '#e0e7ff', color: '#1e40af', borderRadius: '6px', fontSize: '12px' }}
+                      className="jade-tag-chip"
+                      style={{ marginLeft: '6px', color: '#1e3a8a' }}
                     >
                       {name}
                     </span>

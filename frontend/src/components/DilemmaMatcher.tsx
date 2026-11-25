@@ -221,14 +221,15 @@ export function DilemmaMatcher({
       {dilemmaResult && (
         <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid #bfdbfe' }}>
           {dilemmaResult.recommended_tags.length > 0 && (
-            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px', marginBottom: '12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
               <span style={{ fontSize: '12px', color: '#1e40af', fontWeight: 600 }}>推荐切入标签：</span>
               {dilemmaResult.recommended_tags.map((tag) => (
                 <button
                   key={tag}
                   type="button"
+                  className="jade-tag-chip"
                   onClick={() => onSelectTag(tag)}
-                  style={{ fontSize: '12px', padding: '3px 10px', borderRadius: '999px', border: '1px solid #93c5fd', backgroundColor: '#fff', color: '#1d4ed8', cursor: 'pointer' }}
+                  style={{ cursor: 'pointer' }}
                 >
                   #{tag}
                 </button>

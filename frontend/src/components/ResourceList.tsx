@@ -196,14 +196,15 @@ export function ResourceList({
               </div>
 
               <div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
                   {item.tags.map((tag, idx) => (
                     <button
                       type="button"
                       key={idx}
+                      className={`jade-tag-chip${selectedTag === tag ? ' is-active' : ''}`}
                       aria-pressed={selectedTag === tag}
                       onClick={() => onCardTagClick(tag)}
-                      style={{ ...tagButtonStyle(selectedTag === tag), fontSize: '12px', padding: '2px 8px' }}
+                      style={{ ...tagButtonStyle(selectedTag === tag), cursor: 'pointer' }}
                     >
                       #{tag}
                     </button>

@@ -205,9 +205,9 @@ export function ReadingModal({
           </div>
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '16px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>
           {item.tags.map((tag, idx) => (
-            <span key={idx} style={{ fontSize: '12px', padding: '2px 8px', borderRadius: '999px', backgroundColor: '#eff6ff', color: '#1d4ed8' }}>
+            <span key={idx} className="jade-tag-chip">
               #{tag}
             </span>
           ))}
