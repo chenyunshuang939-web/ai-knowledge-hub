@@ -21,7 +21,7 @@ from services.recommender import ChunkRow, score_and_recommend
 def get_rag_config() -> Tuple[str, str, str]:
     api_key = os.getenv("DEEPSEEK_API_KEY", "").strip()
     base_url = (os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com").strip() or "https://api.deepseek.com").rstrip("/")
-    model = os.getenv("DEEPSEEK_MODEL", "deepseek-chat").strip() or "deepseek-chat"
+    model = os.getenv("DEEPSEEK_MODEL", "deepseek-flash").strip() or "deepseek-flash"
     return api_key, base_url, model
 
 
@@ -42,19 +42,20 @@ def call_deepseek_json(
     model: str,
 ) -> dict:
     endpoint = f"{base_url}/chat/completions"
-    payload = json.dumps(
-        {
-            "model": model,
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            "temperature": 0.2,
-            "max_tokens": 900,
-            "response_format": {"type": "json_object"},
-        },
-        ensure_ascii=False,
-    ).encode("utf-8")
+    body_obj = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        "temperature": 0.2,
+        "max_tokens": 1500,
+        "response_format": {"type": "json_object"},
+    }
+    if "flash" in model.lower():
+        # 关闭推理链以降低输出 token 计费与响应耗时，并避免思考 token 挤占 JSON 长度
+        body_obj["thinking"] = {"type": "disabled"}
+    payload = json.dumps(body_obj, ensure_ascii=False).encode("utf-8")
 
     request = urllib.request.Request(
         endpoint,
