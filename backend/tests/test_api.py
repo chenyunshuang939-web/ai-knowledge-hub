@@ -600,3 +600,20 @@ def test_rag_ask_grounded_citations_and_refusal(client, monkeypatch):
     assert rag_ref.json()["refused"] is True
     assert "拒绝猜测" in rag_ref.json()["refusal_reason"]
 
+    # 4) 短泛化问题（如 "如何学习"）不应被多词阈值误伤拒答
+    study_res = client.post(
+        "/api/resources",
+        json={
+            "title": "如何阅读一本书：四个阅读层次实战指南",
+            "summary": "系统讲透高效学习与深度阅读的四个层次。",
+            "content": "## 主动阅读\n带着问题做分析阅读和主题阅读，并用笔记构建长期记忆。",
+            "tags": ["深度阅读"],
+            "review_status": "published",
+            "verify_url": False,
+        },
+    )
+    assert study_res.status_code == 200
+    short_rec = client.get("/api/recommend", params={"q": "如何学习"}).json()
+    assert short_rec["refused"] is False
+    assert any("如何阅读一本书" in it["resource"]["title"] for it in short_rec["items"])
+

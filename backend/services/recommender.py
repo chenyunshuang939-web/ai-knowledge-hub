@@ -1,7 +1,7 @@
 import math
 import re
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 
 from schemas import ChunkSnippet, RecommendItem, RecommendResponse, ResourceItem
 
@@ -10,6 +10,15 @@ _DILEMMA_STOP_PATTERN = re.compile(
 )
 
 _DILEMMA_SYNONYMS: Dict[str, List[str]] = {
+    "学习": ["阅读", "记忆", "笔记", "费曼", "自学", "深度阅读"],
+    "自学": ["计算机", "阅读", "笔记", "python"],
+    "读书": ["阅读", "记忆", "笔记", "深度阅读"],
+    "写作": ["写作", "表达", "笔记"],
+    "思考": ["思维模型", "第一性原理", "逆向思维"],
+    "效率": ["注意力", "深度工作", "时间表"],
+    "迷茫": ["职业", "选择", "意义", "存在主义"],
+    "习惯": ["习惯", "拖延", "长期主义"],
+    "情绪": ["情绪", "自我关怀", "斯多葛", "佛学"],
     "打断": ["时间表", "专注", "注意力"],
     "会议": ["时间表", "管理者", "专注"],
     "吵架": ["沟通", "四骑士", "亲密关系"],
@@ -36,6 +45,7 @@ _DILEMMA_SYNONYMS: Dict[str, List[str]] = {
     "戒断": ["数字极简", "注意力"],
     "手机": ["数字极简", "专注"],
     "分心": ["注意力", "专注", "数字极简"],
+    "专注": ["注意力", "深度工作", "时间表"],
     "贝叶斯": ["贝叶斯", "概率"],
     "拖延": ["拖延", "两分钟", "行动"],
     "不敢开始": ["拖延", "两分钟", "行动"],
@@ -45,7 +55,7 @@ _DILEMMA_SYNONYMS: Dict[str, List[str]] = {
     "佛学": ["佛学", "佛教", "金刚经"],
     "执念": ["佛学", "执念", "金刚经"],
     "内耗": ["情绪", "冥想", "佛学", "阳明"],
-    "焦虑": ["情绪", "睡眠", "注意力"],
+    "焦虑": ["情绪", "睡眠", "注意力", "自我关怀"],
 }
 
 
@@ -93,17 +103,21 @@ def _make_snippet(text: str, limit: int = 200) -> str:
     return compact[:limit].rstrip() + "..."
 
 
-def _has_independent_multi_hit(matched_tokens: set[str], bm25: float) -> bool:
-    """要求命中至少两个互不包含的独立词元，且 BM25 达到有效阈值，防止单个偶发 2-gram 误召回。"""
-    if bm25 < 3.6 or len(matched_tokens) < 2:
-        return False
-    # 过滤互为子串的重叠 n-gram（例如 "计算机" 与 "计算" 只算一个概念）
-    ordered = sorted(matched_tokens, key=len, reverse=True)
+def _count_independent_tokens(tokens: Iterable[str]) -> int:
+    """过滤互为子串的重叠 n-gram（例如 "计算机" 与 "计算" 只算一个概念）。"""
+    ordered = sorted(set(tokens), key=len, reverse=True)
     independent: List[str] = []
     for tok in ordered:
         if not any(tok in existing for existing in independent):
             independent.append(tok)
-    return len(independent) >= 2
+    return len(independent)
+
+
+def _passes_chunk_threshold(matched_tokens: set[str], bm25: float, is_short_query: bool) -> bool:
+    """短问题允许单个核心词元命中强切片；长问题要求至少两个独立词元防噪。"""
+    if is_short_query:
+        return bm25 >= 2.2 and len(matched_tokens) >= 1
+    return bm25 >= 3.6 and _count_independent_tokens(matched_tokens) >= 2
 
 
 def _score_doc_signals(
@@ -111,6 +125,7 @@ def _score_doc_signals(
     tags_meta: dict[str, str],
     direct_tokens: List[str],
     expanded_tokens: List[str],
+    is_short_query: bool,
 ) -> tuple[dict[int, float], dict[int, set[str]], dict[str, float]]:
     all_tokens = direct_tokens + expanded_tokens
     doc_scores: dict[int, float] = {}
@@ -159,16 +174,11 @@ def _score_doc_signals(
                 matched.add(tok)
                 raw_matched.add(tok)
 
-        # 过滤仅偶发命中 1 个孤立 2-gram 且分值极低的噪声条目
-        ordered_raw = sorted(raw_matched, key=len, reverse=True)
-        independent_raw: List[str] = []
-        for tok in ordered_raw:
-            if not any(tok in ex for ex in independent_raw):
-                independent_raw.append(tok)
-
+        independent_count = _count_independent_tokens(raw_matched)
+        min_strong_score = 2.5 if is_short_query else 6.0
         if score > 0 and (
-            len(independent_raw) >= 2
-            or (strong_hits >= 1 and score >= 6.0)
+            independent_count >= 2
+            or (strong_hits >= 1 and score >= min_strong_score)
         ):
             if item.avg_score:
                 score += 0.15 * item.avg_score
@@ -182,6 +192,7 @@ def _score_chunks_bm25(
     chunks: List[ChunkRow],
     direct_tokens: List[str],
     expanded_tokens: List[str],
+    is_short_query: bool,
 ) -> tuple[dict[int, float], dict[int, List[ChunkSnippet]], dict[int, set[str]]]:
     """对切片 pool 运行长度归一化 BM25 打分，并提取每篇文章的最佳命中切片。"""
     if not chunks:
@@ -229,7 +240,7 @@ def _score_chunks_bm25(
             bm25 += idf * norm_tf * scale * heading_bonus
             chunk_tokens.add(tok)
 
-        if _has_independent_multi_hit(chunk_tokens, bm25):
+        if _passes_chunk_threshold(chunk_tokens, bm25, is_short_query):
             rid = row.resource_id
             if bm25 > best_resource_score.get(rid, 0.0):
                 best_resource_score[rid] = bm25
@@ -273,8 +284,9 @@ def score_and_recommend(
             refusal_message="请补充更具体的问题关键词或困境描述。",
         )
 
+    is_short_query = _count_independent_tokens(direct_tokens) <= 1
     doc_scores, doc_matches, tag_scores = _score_doc_signals(
-        resources, tags_meta, direct_tokens, expanded_tokens
+        resources, tags_meta, direct_tokens, expanded_tokens, is_short_query
     )
     chunk_scores: dict[int, float] = {}
     top_chunks_by_res: dict[int, List[ChunkSnippet]] = {}
@@ -282,7 +294,7 @@ def score_and_recommend(
 
     if mode != "doc_only" and chunks:
         chunk_scores, top_chunks_by_res, chunk_matches = _score_chunks_bm25(
-            chunks, direct_tokens, expanded_tokens
+            chunks, direct_tokens, expanded_tokens, is_short_query
         )
 
     resource_by_id = {item.id: item for item in resources}
