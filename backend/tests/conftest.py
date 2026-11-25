@@ -50,7 +50,7 @@ def reset_data_between_tests():
             "TRUNCATE TABLE resource_chunks, user_bookmarks, comments, ratings, resource_tags, category_tags, tags, resources RESTART IDENTITY CASCADE"
         )
         conn.execute("DELETE FROM users WHERE username <> 'default'")
-        conn.execute("DELETE FROM categories WHERE id > 8")
+        conn.execute("DELETE FROM categories WHERE id > 6")
         conn.commit()
 
 

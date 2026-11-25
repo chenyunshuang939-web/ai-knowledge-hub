@@ -12,7 +12,7 @@ def test_health_and_initial_seed(client):
 
     cats = client.get("/api/categories")
     assert cats.status_code == 200
-    assert len(cats.json()) == 8
+    assert len(cats.json()) == 6
 
     users = client.get("/api/users")
     assert users.status_code == 200
@@ -21,8 +21,8 @@ def test_health_and_initial_seed(client):
 
 def test_cross_category_tags_and_filtering(client):
     cats = client.get("/api/categories").json()
-    study_id = next(c["id"] for c in cats if c["name"] == "学习")
-    work_id = next(c["id"] for c in cats if c["name"] == "工作")
+    study_id = next(c["id"] for c in cats if "笃行" in c["name"])
+    work_id = next(c["id"] for c in cats if "正心" in c["name"])
 
     # 创建跨两个大类的标签
     tag_res = client.post(
@@ -628,7 +628,7 @@ def test_rag_ask_grounded_citations_and_refusal(client, monkeypatch):
 
     # 6) 归属到某大类的标签内容，按大类名也能召回
     cats = client.get("/api/categories").json()
-    psych_cat_id = next(c["id"] for c in cats if c["name"] == "心理")
+    psych_cat_id = next(c["id"] for c in cats if "正心" in c["name"])
     psych_res = client.post(
         "/api/resources",
         json={
@@ -640,7 +640,7 @@ def test_rag_ask_grounded_citations_and_refusal(client, monkeypatch):
         },
     )
     assert psych_res.status_code == 200
-    cat_rec = client.get("/api/recommend", params={"q": "心理"}).json()
+    cat_rec = client.get("/api/recommend", params={"q": "正心"}).json()
     assert cat_rec["refused"] is False
     assert any("自我接纳练习" in it["resource"]["title"] for it in cat_rec["items"])
 

@@ -134,23 +134,25 @@ export function CategoryTagNav({
 
   return (
     <>
-      {/* 第一层：大类导航 */}
+      {/* 第一层：自我完善六阶大类导航 */}
       <section aria-labelledby="categories-heading" style={{ marginBottom: '20px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-          <h2 id="categories-heading" style={{ fontSize: '18px', margin: 0 }}>
-            1. 选择大类
-          </h2>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
+          <div>
+            <h2 id="categories-heading" style={{ fontSize: '18px', margin: 0 }}>
+              1. 自我完善阶梯（从格物到悟道）
+            </h2>
+            <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
+              从认识世界底层规律，到稳住内在心智、建立决策框架、洞察社会财富、落地人生工程，最终安顿生命意义
+            </div>
+          </div>
           <button
             type="button"
+            className="jade-btn"
             onClick={() => setShowNewCategory((prev) => !prev)}
             style={{
-              fontSize: '13px',
-              color: '#2563eb',
-              background: 'none',
-              border: '1px solid #bfdbfe',
-              borderRadius: '8px',
-              padding: '4px 10px',
-              cursor: 'pointer',
+              fontSize: '12px',
+              color: '#1d4ed8',
+              padding: '5px 11px',
             }}
           >
             {showNewCategory ? '取消' : '+ 新建大类'}
@@ -161,15 +163,17 @@ export function CategoryTagNav({
           <form onSubmit={handleCreateCategorySubmit} style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
             <input
               type="text"
+              className="jade-input"
               value={newCategoryName}
               onChange={(e) => setNewCategoryName(e.target.value)}
-              placeholder="输入新大类名称，如：哲学、投资"
-              style={{ flex: 1, maxWidth: '280px', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px' }}
+              placeholder="输入新大类名称，如：格物 · 复杂系统"
+              style={{ flex: 1, maxWidth: '280px', padding: '8px 12px', fontSize: '14px' }}
             />
             <button
               type="submit"
+              className="jade-btn-primary"
               disabled={creatingCategory}
-              style={{ padding: '8px 14px', backgroundColor: '#2563eb', color: '#fff', border: 'none', borderRadius: '8px', cursor: 'pointer', fontSize: '13px' }}
+              style={{ padding: '8px 14px', fontSize: '13px' }}
             >
               {creatingCategory ? '创建中...' : '确认创建'}
             </button>
@@ -184,9 +188,9 @@ export function CategoryTagNav({
             onClick={() => handleSelectCategory(null)}
             style={categoryButtonStyle(selectedCategoryId === null)}
           >
-            全部大类
+            全部阶梯
           </button>
-          {categories.map((cat) => (
+          {categories.map((cat, idx) => (
             <button
               key={cat.id}
               type="button"
@@ -196,10 +200,19 @@ export function CategoryTagNav({
               title={cat.description || cat.name}
               style={categoryButtonStyle(selectedCategoryId === cat.id)}
             >
-              {cat.name} · {cat.resource_count}
+              <span style={{ opacity: 0.65, fontSize: '11px', fontWeight: 600 }}>0{idx + 1}</span>
+              <span>{cat.name}</span>
+              <span style={{ opacity: 0.72, fontSize: '12px' }}>· {cat.resource_count}</span>
             </button>
           ))}
         </div>
+
+        {selectedCategory && selectedCategory.description && (
+          <div className="jade-subcard" style={{ marginTop: '12px', padding: '10px 14px', fontSize: '13px', color: '#334155', lineHeight: 1.6 }}>
+            <strong style={{ color: '#0f172a' }}>{selectedCategory.name}：</strong>
+            {selectedCategory.description}
+          </div>
+        )}
       </section>
 
       {/* 第二层：细分标签导航 */}
@@ -211,10 +224,10 @@ export function CategoryTagNav({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
           <div>
             <h2 id="tags-heading" style={{ fontSize: '16px', margin: 0 }}>
-              2. {selectedCategory ? `「${selectedCategory.name}」下的具体标签` : '全部具体标签'}
+              2. {selectedCategory ? `「${selectedCategory.name}」下的交叉脉络标签` : '全部核心主题与场景标签'}
             </h2>
             <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
-              同一个具体标签（如“阳明哲学”“注意力管理”）可同时属于多个大类
+              纵向核心主题 + 横向状态/形态交叉索引（点击任意标签可跨阶梯聚焦）
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -278,35 +291,66 @@ export function CategoryTagNav({
           </form>
         )}
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
-          <button
-            type="button"
-            className={`jade-tag-pill${selectedTag === null ? ' is-active' : ''}`}
-            aria-pressed={selectedTag === null}
-            onClick={() => handleSelectTag(null)}
-            style={tagButtonStyle(selectedTag === null)}
-          >
-            全部标签
-          </button>
-          {tags
-            .filter((tagItem) => !hideEmptyTags || tagItem.resource_count > 0 || selectedTag === tagItem.name)
-            .map((tagItem) => (
-              <button
-                key={tagItem.id}
-                type="button"
-                className={`jade-tag-pill${selectedTag === tagItem.name ? ' is-active' : ''}`}
-                aria-pressed={selectedTag === tagItem.name}
-                onClick={() => handleSelectTag(tagItem.name)}
-                title={tagItem.description || tagItem.name}
-                style={tagButtonStyle(selectedTag === tagItem.name)}
-              >
-                #{tagItem.name} · {tagItem.resource_count}
-                {tagItem.category_names.length === 0 && (
-                  <span style={{ marginLeft: '6px', fontSize: '11px', opacity: 0.75 }}>(未归类)</span>
-                )}
-              </button>
-            ))}
-        </div>
+        {(() => {
+          const visibleTags = tags.filter(
+            (tagItem) => !hideEmptyTags || tagItem.resource_count > 0 || selectedTag === tagItem.name
+          );
+          const themeTags = visibleTags.filter(
+            (t) => !t.description.startsWith('【状态】') && !t.description.startsWith('【形态】')
+          );
+          const crossTags = visibleTags.filter(
+            (t) => t.description.startsWith('【状态】') || t.description.startsWith('【形态】')
+          );
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className={`jade-tag-pill${selectedTag === null ? ' is-active' : ''}`}
+                  aria-pressed={selectedTag === null}
+                  onClick={() => handleSelectTag(null)}
+                  style={tagButtonStyle(selectedTag === null)}
+                >
+                  全部标签
+                </button>
+                {themeTags.map((tagItem) => (
+                  <button
+                    key={tagItem.id}
+                    type="button"
+                    className={`jade-tag-pill${selectedTag === tagItem.name ? ' is-active' : ''}`}
+                    aria-pressed={selectedTag === tagItem.name}
+                    onClick={() => handleSelectTag(tagItem.name)}
+                    title={tagItem.description || tagItem.name}
+                    style={tagButtonStyle(selectedTag === tagItem.name)}
+                  >
+                    #{tagItem.name} · {tagItem.resource_count}
+                    {tagItem.category_names.length === 0 && (
+                      <span style={{ marginLeft: '6px', fontSize: '11px', opacity: 0.75 }}>(未归类)</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+              {crossTags.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', paddingTop: '10px', borderTop: '1px dashed rgba(148, 163, 184, 0.35)' }}>
+                  <span style={{ fontSize: '12px', color: '#475569', fontWeight: 600 }}>状态与形态交叉：</span>
+                  {crossTags.map((tagItem) => (
+                    <button
+                      key={tagItem.id}
+                      type="button"
+                      className={`jade-tag-chip${selectedTag === tagItem.name ? ' is-active' : ''}`}
+                      aria-pressed={selectedTag === tagItem.name}
+                      onClick={() => handleSelectTag(tagItem.name)}
+                      title={tagItem.description || tagItem.name}
+                      style={{ ...tagButtonStyle(selectedTag === tagItem.name), cursor: 'pointer' }}
+                    >
+                      #{tagItem.name} · {tagItem.resource_count}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {!loading && !loadError && tags.length === 0 && (
           <p style={{ color: '#64748b', fontSize: '13px', marginTop: '12px', marginBottom: 0 }}>
