@@ -25,15 +25,32 @@ def list_categories():
                     c.name,
                     COALESCE(c.description, ''),
                     c.sort_order,
-                    COUNT(DISTINCT ct.tag_id) AS tag_count,
-                    COUNT(DISTINCT r_pub.id) AS resource_count
+                    (
+                        SELECT COUNT(DISTINCT ct.tag_id)
+                        FROM category_tags ct
+                        JOIN tags t_ct ON t_ct.id = ct.tag_id
+                        WHERE ct.category_id = c.id
+                          AND COALESCE(t_ct.description, '') NOT LIKE '【属性】%'
+                    ) AS tag_count,
+                    (
+                        SELECT COUNT(DISTINCT r_pub.id)
+                        FROM resources r_pub
+                        WHERE COALESCE(r_pub.review_status, 'published') = 'published'
+                          AND (
+                              r_pub.primary_category_id = c.id
+                              OR (
+                                  r_pub.primary_category_id IS NULL
+                                  AND EXISTS (
+                                      SELECT 1
+                                      FROM resource_tags rt
+                                      JOIN category_tags ct ON ct.tag_id = rt.tag_id
+                                      WHERE rt.resource_id = r_pub.id
+                                        AND ct.category_id = c.id
+                                  )
+                              )
+                          )
+                    ) AS resource_count
                 FROM categories c
-                LEFT JOIN category_tags ct ON ct.category_id = c.id
-                LEFT JOIN resource_tags rt ON rt.tag_id = ct.tag_id
-                LEFT JOIN resources r_pub
-                    ON r_pub.id = rt.resource_id
-                   AND COALESCE(r_pub.review_status, 'published') = 'published'
-                GROUP BY c.id
                 ORDER BY c.sort_order ASC, c.id ASC
             """)
             return [
@@ -113,7 +130,10 @@ def list_tags(category_id: Optional[int] = None):
                     WHERE ct_filter.tag_id = t.id AND ct_filter.category_id = %s
                 ))
                 GROUP BY t.id
-                ORDER BY resource_count DESC, t.name ASC
+                ORDER BY
+                    CASE WHEN COALESCE(t.description, '') LIKE '【属性】%%' THEN 1 ELSE 0 END ASC,
+                    resource_count DESC,
+                    t.name ASC
                 """,
                 (category_id, category_id),
             )

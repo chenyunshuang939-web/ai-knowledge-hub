@@ -155,10 +155,15 @@ export function ReadingModal({
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
           <div>
-            <div style={{ display: 'flex', gap: '8px', marginBottom: '8px', alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: '8px', marginBottom: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
               <span style={{ fontSize: '12px', padding: '2px 8px', borderRadius: '6px', backgroundColor: '#f1f5f9', color: '#334155', fontWeight: 500 }}>
                 {CONTENT_TYPE_LABELS[item.content_type] ?? item.content_type}
               </span>
+              {item.primary_category_name && (
+                <span style={{ fontSize: '12px', padding: '2px 9px', borderRadius: '6px', backgroundColor: 'rgba(219, 234, 254, 0.75)', color: '#1e40af', fontWeight: 500 }}>
+                  主域：{item.primary_category_name}
+                </span>
+              )}
               {item.author && (
                 <span style={{ fontSize: '12px', color: '#64748b' }}>作者/来源：{item.author}</span>
               )}

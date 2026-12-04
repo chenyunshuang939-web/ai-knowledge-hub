@@ -112,6 +112,8 @@ class ResourceItem(BaseModel):
     display_mode: str
     review_status: str
     curation_source: str
+    primary_category_id: Optional[int] = None
+    primary_category_name: str = ""
     tags: List[str]
     created_at: str
     rating_count: int
@@ -134,6 +136,7 @@ class ResourceCreateRequest(BaseModel):
     review_status: str = "published"
     curation_source: str = "manual"
     tags: List[str] = []
+    primary_category_id: Optional[int] = None
     category_id: Optional[int] = None
     verify_url: bool = False
 

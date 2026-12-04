@@ -21,10 +21,11 @@ def test_health_and_initial_seed(client):
 
 def test_cross_category_tags_and_filtering(client):
     cats = client.get("/api/categories").json()
-    study_id = next(c["id"] for c in cats if "笃行" in c["name"])
-    work_id = next(c["id"] for c in cats if "正心" in c["name"])
+    study_id = next(c["id"] for c in cats if "思维模型" in c["name"])
+    work_id = next(c["id"] for c in cats if "自我构建" in c["name"])
+    spirit_id = next(c["id"] for c in cats if "审美体验" in c["name"])
 
-    # 创建跨两个大类的标签
+    # 创建跨两个大类的标签（未指定单主域时兼容多主域挂载）
     tag_res = client.post(
         "/api/tags",
         json={
@@ -37,7 +38,7 @@ def test_cross_category_tags_and_filtering(client):
     tag_id = tag_res.json()["id"]
     assert set(tag_res.json()["category_ids"]) == {study_id, work_id}
 
-    # 收录内容并挂载该标签
+    # 收录内容并挂载该标签（无主域兜底）
     r = client.post(
         "/api/resources",
         json={
@@ -57,6 +58,30 @@ def test_cross_category_tags_and_filtering(client):
     for cid in (study_id, work_id):
         items = client.get(f"/api/resources?category_id={cid}").json()
         assert [x["id"] for x in items] == [rid]
+
+    # 单主域 + 跨主域双向标签测试：主域在「审美体验」，但打上归属「自我构建」的标签
+    r2 = client.post(
+        "/api/resources",
+        json={
+            "title": "《传习录》单主域测试",
+            "content": "这是一段用于验证单主域互斥与跨领域标签双向链接的测试正文。",
+            "summary": "测试单主域",
+            "author": "王阳明",
+            "content_type": "article",
+            "display_mode": "full_text",
+            "primary_category_id": spirit_id,
+            "tags": ["注意力管理"],
+        },
+    )
+    assert r2.status_code == 200
+    r2_data = r2.json()
+    assert r2_data["primary_category_id"] == spirit_id
+    assert "审美体验" in r2_data["primary_category_name"]
+    # 主域筛选严格互斥：仅出现在主域 spirit_id 下，不会污染 work_id
+    assert r2_data["id"] in [x["id"] for x in client.get(f"/api/resources?category_id={spirit_id}").json()]
+    assert r2_data["id"] not in [x["id"] for x in client.get(f"/api/resources?category_id={work_id}").json()]
+    # 跨主域标签可双向桥接出两篇文章
+    assert set(x["id"] for x in client.get("/api/resources?tag=注意力管理").json()) == {rid, r2_data["id"]}
 
     # 更新标签定义
     upd = client.put(f"/api/tags/{tag_id}", json={"description": "对抗碎片化的时间管理"})
@@ -628,19 +653,19 @@ def test_rag_ask_grounded_citations_and_refusal(client, monkeypatch):
 
     # 6) 归属到某大类的标签内容，按大类名也能召回
     cats = client.get("/api/categories").json()
-    psych_cat_id = next(c["id"] for c in cats if "正心" in c["name"])
+    psych_cat_id = next(c["id"] for c in cats if "自我构建" in c["name"])
     psych_res = client.post(
         "/api/resources",
         json={
             "title": "自我接纳练习",
             "content": "当你感到自责和情绪低落时，练习像对待好朋友一样温和对待自己。",
             "tags": ["情绪自省"],
-            "category_id": psych_cat_id,
+            "primary_category_id": psych_cat_id,
             "verify_url": False,
         },
     )
     assert psych_res.status_code == 200
-    cat_rec = client.get("/api/recommend", params={"q": "正心"}).json()
+    cat_rec = client.get("/api/recommend", params={"q": "自我构建"}).json()
     assert cat_rec["refused"] is False
     assert any("自我接纳练习" in it["resource"]["title"] for it in cat_rec["items"])
 

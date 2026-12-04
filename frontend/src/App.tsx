@@ -657,9 +657,10 @@ export default function App() {
       </section>
 
       <ResourceFormSection
-        key={editingResource?.id ?? 'new'}
+        key={`${editingResource?.id ?? 'new'}-${selectedCategoryId ?? 'all'}`}
         formOpen={formOpen}
         editingResource={editingResource}
+        categories={categories}
         selectedCategory={selectedCategory}
         selectedCategoryId={selectedCategoryId}
         currentUserId={currentUserId}

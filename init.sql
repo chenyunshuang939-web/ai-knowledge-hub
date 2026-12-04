@@ -1,4 +1,12 @@
-﻿-- 1. 资源主表：存储文章标题、正文、介绍、来源、形式与展示方式
+﻿-- 1. 一级主域表：从世界到自我的六大认知域（每篇资源严格归属一个主域）
+CREATE TABLE IF NOT EXISTS categories (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(50) UNIQUE NOT NULL,
+    description TEXT DEFAULT '',
+    sort_order INTEGER DEFAULT 0
+);
+
+-- 2. 资源主表：存储文章标题、正文、介绍、来源、形式、主域与展示方式
 CREATE TABLE IF NOT EXISTS resources (
     id SERIAL PRIMARY KEY,
     title VARCHAR(255) NOT NULL,
@@ -10,16 +18,9 @@ CREATE TABLE IF NOT EXISTS resources (
     display_mode VARCHAR(20) DEFAULT 'full_text',
     review_status VARCHAR(20) DEFAULT 'published',
     curation_source VARCHAR(30) DEFAULT 'manual',
+    primary_category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
     tags TEXT[] DEFAULT '{}',
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-
--- 2. 大类表：如 生活、心理、工作、学习
-CREATE TABLE IF NOT EXISTS categories (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(50) UNIQUE NOT NULL,
-    description TEXT DEFAULT '',
-    sort_order INTEGER DEFAULT 0
 );
 
 -- 3. 具体标签表：如 数学、注意力管理、拖延

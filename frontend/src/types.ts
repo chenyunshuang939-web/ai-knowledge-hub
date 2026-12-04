@@ -81,6 +81,8 @@ export interface ResourceItem {
   display_mode: DisplayMode;
   review_status: ReviewStatus;
   curation_source: CurationSource;
+  primary_category_id: number | null;
+  primary_category_name: string;
   tags: string[];
   created_at: string;
   rating_count: number;

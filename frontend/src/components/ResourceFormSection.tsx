@@ -5,6 +5,7 @@ import type { CategoryItem, ContentType, DisplayMode, ResourceItem, UrlMetadataR
 interface ResourceFormSectionProps {
   formOpen: boolean;
   editingResource: ResourceItem | null;
+  categories: CategoryItem[];
   selectedCategory: CategoryItem | null;
   selectedCategoryId: number | null;
   currentUserId: number | null;
@@ -16,6 +17,7 @@ interface ResourceFormSectionProps {
 export function ResourceFormSection({
   formOpen,
   editingResource,
+  categories,
   selectedCategory,
   selectedCategoryId,
   currentUserId,
@@ -29,6 +31,9 @@ export function ResourceFormSection({
   const [sourceUrl, setSourceUrl] = useState(() => editingResource?.source_url ?? '');
   const [contentType, setContentType] = useState<ContentType>(() => editingResource?.content_type ?? 'article');
   const [displayMode, setDisplayMode] = useState<DisplayMode>(() => editingResource?.display_mode ?? 'full_text');
+  const [primaryCategoryId, setPrimaryCategoryId] = useState<number | ''>(
+    () => editingResource?.primary_category_id ?? selectedCategoryId ?? ''
+  );
   const [tagsInput, setTagsInput] = useState(() => (editingResource ? editingResource.tags.join(', ') : ''));
   const [content, setContent] = useState(() => editingResource?.content ?? '');
   const [verifyUrlOnSave, setVerifyUrlOnSave] = useState(true);
@@ -43,6 +48,7 @@ export function ResourceFormSection({
     setSourceUrl('');
     setContentType('article');
     setDisplayMode('full_text');
+    setPrimaryCategoryId(selectedCategoryId ?? '');
     setTagsInput('');
     setContent('');
     setVerifyUrlOnSave(true);
@@ -126,7 +132,8 @@ export function ResourceFormSection({
             display_mode: displayMode,
             tags: tagsArray,
             content,
-            category_id: selectedCategoryId,
+            primary_category_id: primaryCategoryId === '' ? null : primaryCategoryId,
+            category_id: primaryCategoryId === '' ? selectedCategoryId : primaryCategoryId,
             verify_url: Boolean(sourceUrl.trim()) && verifyUrlOnSave,
             review_status: editingResource ? editingResource.review_status : 'published',
             curation_source: editingResource ? editingResource.curation_source : 'manual',
@@ -237,20 +244,34 @@ export function ResourceFormSection({
             </select>
           </div>
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+            <select
+              aria-label="一级主域（单选）"
+              className="jade-input"
+              value={primaryCategoryId}
+              onChange={(e) => setPrimaryCategoryId(e.target.value ? Number(e.target.value) : '')}
+              style={{ flex: 1, minWidth: '210px', padding: '10px 12px', fontSize: '14px' }}
+            >
+              <option value="">选择唯一一级主域（思考第一属性）</option>
+              {categories.map((cat, idx) => (
+                <option key={cat.id} value={cat.id}>
+                  0{idx + 1} · {cat.name}
+                </option>
+              ))}
+            </select>
             <input
               type="text"
               className="jade-input"
               value={author}
               onChange={(e) => setAuthor(e.target.value)}
-              placeholder="作者 / 来源（选填，如：阮一峰、知乎）"
-              style={{ flex: 1, minWidth: '180px', padding: '10px 14px', fontSize: '14px' }}
+              placeholder="作者 / 来源（选填）"
+              style={{ flex: 1, minWidth: '160px', padding: '10px 14px', fontSize: '14px' }}
             />
             <input
               type="text"
               className="jade-input"
               value={tagsInput}
               onChange={(e) => setTagsInput(e.target.value)}
-              placeholder="具体标签（逗号分隔，如：注意力管理, 数学）"
+              placeholder="多维交叉标签与属性（逗号分隔，如：底层思维模型, 底层公理）"
               style={{ flex: 2, minWidth: '220px', padding: '10px 14px', fontSize: '14px' }}
             />
           </div>

@@ -2,151 +2,151 @@
   {
     "id": "q01",
     "query": "总是在开会被打断效率很低",
-    "recommended_tags": ["专注力与精力系统", "社会协作与组织"],
+    "recommended_tags": ["商业模式与组织管理", "心性修养与内观实践"],
     "expected_titles": ["创造者的时间表 vs 管理者的时间表", "深度工作（Deep Work）理念与专栏"]
   },
   {
     "id": "q02",
     "query": "如何克服拖延马上开始行动",
-    "recommended_tags": ["专注力与精力系统", "从0到1起步"],
+    "recommended_tags": ["心性修养与内观实践", "行动清单"],
     "expected_titles": ["James Clear：战胜拖延症指南（Procrastination & 2-Minute Rule）"]
   },
   {
     "id": "q03",
-    "query": "学线代矩阵只记公式没有直觉",
-    "recommended_tags": ["底层数理与科学", "从0到1起步"],
-    "expected_titles": ["线性代数的本质（Essence of Linear Algebra）"]
+    "query": "地理环境和气候如何塑造欧亚文明走向",
+    "recommended_tags": ["生态与环境系统", "历史周期与大势"],
+    "expected_titles": ["《枪炮、病菌与钢铁》核心洞察：地理环境如何塑造人类文明走向"]
   },
   {
     "id": "q04",
-    "query": "微积分导数积分几何意义",
-    "recommended_tags": ["底层数理与科学", "从0到1起步"],
-    "expected_titles": ["微积分的本质（Essence of Calculus）", "微积分的直观入门（A Gentle Introduction To Learning Calculus）"]
+    "query": "为什么包容性制度比汲取性制度更能带来长期繁荣",
+    "recommended_tags": ["政治、法律与制度", "历史周期与大势"],
+    "expected_titles": ["《国家为什么会失败》核心制度框架：包容性制度 vs 汲取性制度", "法治的本质与制度演进（The Rule of Law · Stanford Encyclopedia）"]
   },
   {
     "id": "q05",
-    "query": "用Python自动化处理Excel办公",
-    "recommended_tags": ["工程与效率基石", "从0到1起步"],
-    "expected_titles": ["Automate the Boring Stuff with Python（用 Python 自动化枯燥工作）", "Python 3 官方权威入门教程（简体中文）"]
+    "query": "大语言模型和Transformer注意力机制底层是怎么工作的",
+    "recommended_tags": ["科技前沿与数字文明", "动态前沿"],
+    "expected_titles": ["大语言模型如何真正工作：Transformer 注意力机制直觉指南", "人工智能的哲学、能力边界与对齐挑战（Artificial Intelligence · SEP）"]
   },
   {
     "id": "q06",
     "query": "王阳明知行合一事上磨练",
-    "recommended_tags": ["哲学原典与意义", "经典原典"],
+    "recommended_tags": ["哲学思辨与存在主义", "心性修养与内观实践"],
     "expected_titles": ["《传习录》在线精校原典（王阳明）"]
   },
   {
     "id": "q07",
     "query": "佛学如何看待执念和内心痛苦",
-    "recommended_tags": ["哲学原典与意义", "心智秩序与情绪"],
+    "recommended_tags": ["哲学思辨与存在主义", "认知心理学与情绪管理"],
     "expected_titles": ["《金刚般若波罗蜜经》精校原典", "佛陀与早期佛教哲学导论（Stanford Encyclopedia of Philosophy）"]
   },
   {
     "id": "q08",
     "query": "毕业后如何规划职业方向",
-    "recommended_tags": ["生涯设计与长期主义", "重大抉择"],
+    "recommended_tags": ["职业发展与个人商业化", "决策与风险控制"],
     "expected_titles": ["高影响力职业规划指南（Career Guide）", "你希望早点知道的事（What You'll Wish You'd Known）", "如何做出伟大的工作（How to Do Great Work）"]
   },
   {
     "id": "q09",
     "query": "伴侣吵架冷战怎么沟通",
-    "recommended_tags": ["亲密关系与沟通", "逆境重塑"],
+    "recommended_tags": ["亲密关系与人际边界", "行动清单"],
     "expected_titles": ["毁掉亲密关系的“末日四骑士”及化解之道", "Gottman 研究所：学会“转向彼此”（Turn Toward Instead of Away）", "非暴力沟通国际中心（CNVC）：共情倾听与冲突化解指南"]
   },
   {
     "id": "q10",
     "query": "看书很多但很快就忘怎么办",
-    "recommended_tags": ["学习科学与知识管理"],
+    "recommended_tags": ["信息处理与学习科学", "行动清单"],
     "expected_titles": ["如何阅读一本书：四个阅读层次实战指南", "增强长期记忆（Augmenting Long-term Memory）", "常青笔记系统（Evergreen Notes）"]
   },
   {
     "id": "q11",
     "query": "如何用逆向思维避免决策失误",
-    "recommended_tags": ["思维模型与决策", "思维模型"],
+    "recommended_tags": ["底层思维模型", "决策与风险控制"],
     "expected_titles": ["逆向思维（Inversion）：为什么先思考“如何失败”更有效", "二阶思维（Second-Order Thinking）", "心智模型全指南（Mental Models）"]
   },
   {
     "id": "q12",
     "query": "普通人怎么理解投资与金钱心理",
-    "recommended_tags": ["经济周期与财富", "反常识洞察"],
-    "expected_titles": ["金钱心理学（The Psychology of Money · 原版经典长文）", "如何不靠运气致富（How to Get Rich）"]
+    "recommended_tags": ["宏观经济与金融周期", "底层公理"],
+    "expected_titles": ["金钱心理学（The Psychology of Money · 原版经典长文）", "如何不靠运气致富（How to Get Rich）", "普通人最稳妥的长期投资原则（Bogleheads 投资哲学）"]
   },
   {
     "id": "q13",
     "query": "贝叶斯概率如何根据证据更新",
-    "recommended_tags": ["底层数理与科学", "思维模型与决策"],
+    "recommended_tags": ["底层思维模型", "底层公理"],
     "expected_titles": ["贝叶斯定理：改变信念的几何直觉", "Seeing Theory：概率论与统计学的交互式可视化指南"]
   },
   {
     "id": "q14",
     "query": "经常熬夜睡不好影响精力",
-    "recommended_tags": ["专注力与精力系统"],
+    "recommended_tags": ["生理健康与精力底座", "行动清单"],
     "expected_titles": ["James Clear：科学睡眠习惯指南（How to Sleep Better）"]
   },
   {
     "id": "q15",
     "query": "手机短视频刷不停如何数字戒断",
-    "recommended_tags": ["专注力与精力系统", "反常识洞察"],
+    "recommended_tags": ["心性修养与内观实践", "行动清单"],
     "expected_titles": ["数字极简主义专栏（Study Hacks / Digital Minimalism）"]
   },
   {
     "id": "q16",
     "query": "总是过度自责怎么和自己和解",
-    "recommended_tags": ["心智秩序与情绪", "逆境重塑"],
+    "recommended_tags": ["认知心理学与情绪管理", "心性修养与内观实践"],
     "expected_titles": ["自我关怀的三大核心要素（Self-Compassion）"]
   },
   {
     "id": "q17",
     "query": "遇到外部失控打击时怎么保持内心平静",
-    "recommended_tags": ["哲学原典与意义", "逆境重塑"],
-    "expected_titles": ["斯多葛哲学完全导论（Stoicism - Stanford Encyclopedia）"]
+    "recommended_tags": ["哲学思辨与存在主义", "认知心理学与情绪管理"],
+    "expected_titles": ["斯多葛哲学完全导论（Stoicism - Stanford Encyclopedia）", "《沉思录》完整在线原典（Meditations · 马可·奥勒留）"]
   },
   {
     "id": "q18",
     "query": "对生命有限感到焦虑怎样寻找人生意义",
-    "recommended_tags": ["哲学原典与意义", "迷茫期破局"],
-    "expected_titles": ["存在主义哲学核心命题（Existentialism - Stanford Encyclopedia）", "耶鲁大学公开课：哲学《死亡》（PHIL 176）"]
+    "recommended_tags": ["哲学思辨与存在主义", "个人使命与人生原则"],
+    "expected_titles": ["存在主义哲学核心命题（Existentialism - Stanford Encyclopedia）", "耶鲁大学公开课：哲学《死亡》（PHIL 176）", "在苦难中寻找意义：维克多·弗兰克尔意义疗法核心导读（Logotherapy）"]
   },
   {
     "id": "q19",
     "query": "脑子一团乱怎么靠写作把想法写清楚",
-    "recommended_tags": ["写作与清晰表达"],
+    "recommended_tags": ["信息处理与学习科学", "逻辑学与批判性思维"],
     "expected_titles": ["写作即思考（Putting Ideas into Words）", "如何写得有用（How to Write Usefully）"]
   },
   {
     "id": "q20",
     "query": "怎么跳出别人经验和类比回归物理本质去推演",
-    "recommended_tags": ["思维模型与决策", "底层公理"],
+    "recommended_tags": ["底层思维模型", "底层公理"],
     "expected_titles": ["第一性原理思考法（First Principles）"]
   },
   {
     "id": "q21",
     "query": "为什么人一旦给自己贴标签就很难客观讨论",
-    "recommended_tags": ["心智秩序与情绪", "反常识洞察"],
+    "recommended_tags": ["逻辑学与批判性思维", "认知心理学与情绪管理"],
     "expected_titles": ["保持你的身份认同小而轻（Keep Your Identity Small）"]
   },
   {
     "id": "q22",
-    "query": "想系统自学计算机科学操作系统和算法怎么选书",
-    "recommended_tags": ["工程与效率基石", "从0到1起步"],
-    "expected_titles": ["Teach Yourself Computer Science（自学计算机科学核心指南）", "MIT 计算机教育中缺失的一课（Missing Semester）"]
+    "query": "音乐和艺术审美为什么能滋养灵魂带来无功利的愉悦",
+    "recommended_tags": ["艺术审美与感官滋养", "哲学思辨与存在主义"],
+    "expected_titles": ["美学哲学导论：什么是审美判断与美的本质（Aesthetic Judgment · SEP）", "音乐为什么能直击灵魂：音乐哲学与情感结构（Philosophy of Music · SEP）"]
   },
   {
     "id": "q23",
     "query": "越想强行掌控反而适得其反怎么理解无为与顺应自然",
-    "recommended_tags": ["哲学原典与意义", "经典原典"],
+    "recommended_tags": ["哲学思辨与存在主义", "底层公理"],
     "expected_titles": ["《道德经》中英对照在线原典（老子）", "道家哲学体系深度综述（Daoism - Stanford Encyclopedia）", "《庄子》精校在线原典（庄周）"]
   },
   {
     "id": "q24",
     "query": "怎么靠每天微小的复利习惯长期改变自己",
-    "recommended_tags": ["生涯设计与长期主义", "从0到1起步"],
+    "recommended_tags": ["心性修养与内观实践", "行动清单"],
     "expected_titles": ["《原子习惯》系统化习惯养成指南（Atomic Habits）", "James Clear：战胜拖延症指南（Procrastination & 2-Minute Rule）"]
   },
   {
     "id": "q25",
     "query": "什么机会都想接结果精力彻底分散怎么学会拒绝",
-    "recommended_tags": ["重大抉择", "反常识洞察"],
+    "recommended_tags": ["决策与风险控制", "行动清单"],
     "expected_titles": ["不是“非做不可”，就说“不”（Hell Yeah or No）", "如何虚度时间与金钱（How to Lose Time and Money）"]
   },
   {

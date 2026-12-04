@@ -49,6 +49,8 @@ def _row_to_resource_item(r) -> ResourceItem:
         display_mode=r[7],
         review_status=r[14],
         curation_source=r[15],
+        primary_category_id=r[19],
+        primary_category_name=r[20],
         tags=list(r[9] or []),
         created_at=r[8].strftime("%Y-%m-%d %H:%M"),
         rating_count=r[10],
@@ -130,8 +132,11 @@ def _query_resources(
                     COALESCE(r.curation_source, 'manual') AS curation_source,
                     ub.status AS bookmark_status,
                     COALESCE(ub.note, '') AS bookmark_note,
-                    ub.updated_at AS bookmark_updated_at
+                    ub.updated_at AS bookmark_updated_at,
+                    r.primary_category_id,
+                    COALESCE(pc.name, '') AS primary_category_name
                 FROM resources r
+                LEFT JOIN categories pc ON pc.id = r.primary_category_id
                 LEFT JOIN resource_tags rt ON rt.resource_id = r.id
                 LEFT JOIN tags t ON t.id = rt.tag_id
                 LEFT JOIN (
@@ -158,11 +163,17 @@ def _query_resources(
                   AND (%s::text IS NULL OR (
                     %s = 'all' AND ub.status IS NOT NULL
                   ) OR ub.status = %s)
-                  AND (%s::integer IS NULL OR EXISTS (
-                    SELECT 1
-                    FROM resource_tags rt_cat
-                    JOIN category_tags ct ON ct.tag_id = rt_cat.tag_id
-                    WHERE rt_cat.resource_id = r.id AND ct.category_id = %s
+                  AND (%s::integer IS NULL OR (
+                    r.primary_category_id = %s
+                    OR (
+                        r.primary_category_id IS NULL
+                        AND EXISTS (
+                            SELECT 1
+                            FROM resource_tags rt_cat
+                            JOIN category_tags ct ON ct.tag_id = rt_cat.tag_id
+                            WHERE rt_cat.resource_id = r.id AND ct.category_id = %s
+                        )
+                    )
                 ))
                   AND (%s::text IS NULL OR EXISTS (
                     SELECT 1
@@ -171,7 +182,7 @@ def _query_resources(
                     WHERE rt_tag.resource_id = r.id AND t_tag.name = %s
                 ))
                   {keyword_sql}
-                GROUP BY r.id, rat.rating_count, rat.avg_score, rat.my_score, cmt.comment_count, ub.status, ub.note, ub.updated_at
+                GROUP BY r.id, pc.name, rat.rating_count, rat.avg_score, rat.my_score, cmt.comment_count, ub.status, ub.note, ub.updated_at
                 ORDER BY {order_clause}
                 LIMIT %s OFFSET %s
                 """,
@@ -185,6 +196,7 @@ def _query_resources(
                     bookmark_filter,
                     bookmark_filter,
                     bookmark_filter,
+                    category_id,
                     category_id,
                     category_id,
                     tag_name,
@@ -313,12 +325,20 @@ def create_resource(req: ResourceCreateRequest):
         clean_tags,
     ) = _validate_and_normalize_resource(req)
 
+    effective_primary_cat_id = (
+        req.primary_category_id if req.primary_category_id is not None else req.category_id
+    )
+
     with get_db_connection() as conn:
         with conn.cursor() as cur:
+            if effective_primary_cat_id is not None:
+                cur.execute("SELECT 1 FROM categories WHERE id = %s", (effective_primary_cat_id,))
+                if not cur.fetchone():
+                    raise HTTPException(status_code=400, detail="所选一级主域不存在")
             cur.execute(
                 """INSERT INTO resources
-                   (title, raw_content, summary, author, source_url, content_type, display_mode, review_status, curation_source, tags)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                   (title, raw_content, summary, author, source_url, content_type, display_mode, review_status, curation_source, primary_category_id, tags)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                    RETURNING id, created_at""",
                 (
                     clean_title,
@@ -330,33 +350,17 @@ def create_resource(req: ResourceCreateRequest):
                     display_mode,
                     review_status,
                     curation_source,
+                    effective_primary_cat_id,
                     clean_tags,
                 ),
             )
             row = cur.fetchone()
-            resource_id, created_at = row[0], row[1]
-            _sync_resource_tags(cur, resource_id, clean_tags, req.category_id)
+            resource_id = row[0]
+            _sync_resource_tags(cur, resource_id, clean_tags, effective_primary_cat_id)
             sync_resource_chunks(cur, resource_id)
         conn.commit()
 
-    return ResourceItem(
-        id=resource_id,
-        title=clean_title,
-        content=clean_content,
-        summary=final_summary,
-        author=clean_author,
-        source_url=clean_source_url,
-        content_type=content_type,
-        display_mode=display_mode,
-        review_status=review_status,
-        curation_source=curation_source,
-        tags=clean_tags,
-        created_at=created_at.strftime("%Y-%m-%d %H:%M"),
-        rating_count=0,
-        avg_score=None,
-        my_score=None,
-        comment_count=0,
-    )
+    return get_resource(resource_id)
 
 
 @router.put("/api/resources/{resource_id}", response_model=ResourceItem)
@@ -374,8 +378,16 @@ def update_resource(resource_id: int, req: ResourceCreateRequest, user_id: Optio
         clean_tags,
     ) = _validate_and_normalize_resource(req)
 
+    effective_primary_cat_id = (
+        req.primary_category_id if req.primary_category_id is not None else req.category_id
+    )
+
     with get_db_connection() as conn:
         with conn.cursor() as cur:
+            if effective_primary_cat_id is not None:
+                cur.execute("SELECT 1 FROM categories WHERE id = %s", (effective_primary_cat_id,))
+                if not cur.fetchone():
+                    raise HTTPException(status_code=400, detail="所选一级主域不存在")
             cur.execute(
                 """UPDATE resources
                    SET title = %s,
@@ -387,6 +399,7 @@ def update_resource(resource_id: int, req: ResourceCreateRequest, user_id: Optio
                        display_mode = %s,
                        review_status = %s,
                        curation_source = %s,
+                       primary_category_id = %s,
                        tags = %s
                    WHERE id = %s
                    RETURNING created_at""",
@@ -400,6 +413,7 @@ def update_resource(resource_id: int, req: ResourceCreateRequest, user_id: Optio
                     display_mode,
                     review_status,
                     curation_source,
+                    effective_primary_cat_id,
                     clean_tags,
                     resource_id,
                 ),
@@ -407,7 +421,7 @@ def update_resource(resource_id: int, req: ResourceCreateRequest, user_id: Optio
             row = cur.fetchone()
             if not row:
                 raise HTTPException(status_code=404, detail="未找到该内容")
-            _sync_resource_tags(cur, resource_id, clean_tags, req.category_id)
+            _sync_resource_tags(cur, resource_id, clean_tags, effective_primary_cat_id)
             sync_resource_chunks(cur, resource_id)
         conn.commit()
 

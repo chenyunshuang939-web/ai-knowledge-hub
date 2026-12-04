@@ -134,15 +134,15 @@ export function CategoryTagNav({
 
   return (
     <>
-      {/* 第一层：自我完善六阶大类导航 */}
+      {/* 第一层：由外向内六大主域导航 */}
       <section aria-labelledby="categories-heading" style={{ marginBottom: '20px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
           <div>
             <h2 id="categories-heading" style={{ fontSize: '18px', margin: 0 }}>
-              1. 自我完善阶梯（从格物到悟道）
+              1. 认知地图主域（从世界到自我）
             </h2>
             <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
-              从认识世界底层规律，到稳住内在心智、建立决策框架、洞察社会财富、落地人生工程，最终安顿生命意义
+              严格单主域架构：每篇知识只归属一个核心主域，再通过多维交叉标签与功能属性实现跨领域双向连接
             </div>
           </div>
           <button
@@ -188,7 +188,7 @@ export function CategoryTagNav({
             onClick={() => handleSelectCategory(null)}
             style={categoryButtonStyle(selectedCategoryId === null)}
           >
-            全部阶梯
+            全部主域
           </button>
           {categories.map((cat, idx) => (
             <button
@@ -224,10 +224,10 @@ export function CategoryTagNav({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
           <div>
             <h2 id="tags-heading" style={{ fontSize: '16px', margin: 0 }}>
-              2. {selectedCategory ? `「${selectedCategory.name}」下的交叉脉络标签` : '全部核心主题与场景标签'}
+              2. {selectedCategory ? `「${selectedCategory.name}」下的二级标签与属性` : '全部领域标签与功能属性'}
             </h2>
             <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
-              纵向核心主题 + 横向状态/形态交叉索引（点击任意标签可跨阶梯聚焦）
+              领域二级标签（点击可跨主域双向检索） + 4 个功能型属性标签（底层公理 / 动态前沿 / 行动清单 / 个人感悟）
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -296,10 +296,10 @@ export function CategoryTagNav({
             (tagItem) => !hideEmptyTags || tagItem.resource_count > 0 || selectedTag === tagItem.name
           );
           const themeTags = visibleTags.filter(
-            (t) => !t.description.startsWith('【状态】') && !t.description.startsWith('【形态】')
+            (t) => !t.description.startsWith('【属性】')
           );
-          const crossTags = visibleTags.filter(
-            (t) => t.description.startsWith('【状态】') || t.description.startsWith('【形态】')
+          const attributeTags = visibleTags.filter(
+            (t) => t.description.startsWith('【属性】')
           );
           return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -330,10 +330,10 @@ export function CategoryTagNav({
                   </button>
                 ))}
               </div>
-              {crossTags.length > 0 && (
+              {attributeTags.length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', paddingTop: '10px', borderTop: '1px dashed rgba(148, 163, 184, 0.35)' }}>
-                  <span style={{ fontSize: '12px', color: '#475569', fontWeight: 600 }}>状态与形态交叉：</span>
-                  {crossTags.map((tagItem) => (
+                  <span style={{ fontSize: '12px', color: '#475569', fontWeight: 600 }}>功能型属性标签：</span>
+                  {attributeTags.map((tagItem) => (
                     <button
                       key={tagItem.id}
                       type="button"
