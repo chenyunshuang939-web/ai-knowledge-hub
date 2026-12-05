@@ -134,15 +134,15 @@ export function CategoryTagNav({
 
   return (
     <>
-      {/* 第一层：由外向内六大主域导航 */}
+      {/* 第一层：六大核心主域导航（互斥单选） */}
       <section aria-labelledby="categories-heading" style={{ marginBottom: '20px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
           <div>
             <h2 id="categories-heading" style={{ fontSize: '18px', margin: 0 }}>
-              1. 认知地图主域（从世界到自我）
+              1. 六大核心主域（主领域单选 · 互斥原则）
             </h2>
             <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
-              严格单主域架构：每篇知识只归属一个核心主域，再通过多维交叉标签与功能属性实现跨领域双向连接
+              物质与自然 → 文明与社会 → 财富与价值 → 思维与认知 → 身心与生命 → 精神与大道（每篇内容严格归属唯一主域）
             </div>
           </div>
           <button
@@ -224,10 +224,10 @@ export function CategoryTagNav({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
           <div>
             <h2 id="tags-heading" style={{ fontSize: '16px', margin: 0 }}>
-              2. {selectedCategory ? `「${selectedCategory.name}」下的二级标签与属性` : '全部领域标签与功能属性'}
+              2. {selectedCategory ? `「${selectedCategory.name}」下的二级标签与正交元标签` : '全部二级领域标签与正交元标签'}
             </h2>
             <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
-              领域二级标签（点击可跨主域双向检索） + 4 个功能型属性标签（底层公理 / 动态前沿 / 行动清单 / 个人感悟）
+              28 个二级小类标签（跨大类关联的神经突触） + 4 个正交元标签（【公理】/【模型】/【情报】/【心法】）
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -296,10 +296,10 @@ export function CategoryTagNav({
             (tagItem) => !hideEmptyTags || tagItem.resource_count > 0 || selectedTag === tagItem.name
           );
           const themeTags = visibleTags.filter(
-            (t) => !t.description.startsWith('【属性】')
+            (t) => !t.description.startsWith('【元标签】')
           );
-          const attributeTags = visibleTags.filter(
-            (t) => t.description.startsWith('【属性】')
+          const metaTags = visibleTags.filter(
+            (t) => t.description.startsWith('【元标签】')
           );
           return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -330,10 +330,10 @@ export function CategoryTagNav({
                   </button>
                 ))}
               </div>
-              {attributeTags.length > 0 && (
+              {metaTags.length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', paddingTop: '10px', borderTop: '1px dashed rgba(148, 163, 184, 0.35)' }}>
-                  <span style={{ fontSize: '12px', color: '#475569', fontWeight: 600 }}>功能型属性标签：</span>
-                  {attributeTags.map((tagItem) => (
+                  <span style={{ fontSize: '12px', color: '#475569', fontWeight: 600 }}>正交元标签（状态区分）：</span>
+                  {metaTags.map((tagItem) => (
                     <button
                       key={tagItem.id}
                       type="button"
@@ -343,7 +343,7 @@ export function CategoryTagNav({
                       title={tagItem.description || tagItem.name}
                       style={{ ...tagButtonStyle(selectedTag === tagItem.name), cursor: 'pointer' }}
                     >
-                      #{tagItem.name} · {tagItem.resource_count}
+                      【{tagItem.name}】· {tagItem.resource_count}
                     </button>
                   ))}
                 </div>

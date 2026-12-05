@@ -183,7 +183,7 @@ export function ResourceFormSection({
       {formOpen && (
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '14px' }}>
           <div className="jade-subcard" style={{ fontSize: '12px', color: '#475569', padding: '8px 12px' }}>
-            精选标准：回答具体问题 · 论据或推理清楚 · 提供新理解或可用方法 · 注明适用边界
+            录入三条铁律：主领域单选（第一属性互斥）· 小类标签多选（1~3个跨界突触）· 附正交元标签（公理 / 模型 / 情报 / 心法）
           </div>
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
             <input
@@ -271,7 +271,7 @@ export function ResourceFormSection({
               className="jade-input"
               value={tagsInput}
               onChange={(e) => setTagsInput(e.target.value)}
-              placeholder="多维交叉标签与属性（逗号分隔，如：底层思维模型, 底层公理）"
+              placeholder="小类标签与元标签（逗号分隔，如：东方智慧与心学实践, 决策科学与行为偏差, 心法）"
               style={{ flex: 2, minWidth: '220px', padding: '10px 14px', fontSize: '14px' }}
             />
           </div>
