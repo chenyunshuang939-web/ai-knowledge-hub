@@ -224,10 +224,10 @@ export function CategoryTagNav({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
           <div>
             <h2 id="tags-heading" style={{ fontSize: '16px', margin: 0 }}>
-              2. {selectedCategory ? `「${selectedCategory.name}」下的二级标签与正交元标签` : '全部二级领域标签与正交元标签'}
+              2. {selectedCategory ? `「${selectedCategory.name}」下的二级领域标签` : '全部二级领域标签'}
             </h2>
             <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
-              28 个二级小类标签（跨大类关联的神经突触） + 4 个正交元标签（【公理】/【模型】/【情报】/【心法】）
+              28 个二级小类标签（点击任意标签可跨主域双向关联检索）
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -291,66 +291,35 @@ export function CategoryTagNav({
           </form>
         )}
 
-        {(() => {
-          const visibleTags = tags.filter(
-            (tagItem) => !hideEmptyTags || tagItem.resource_count > 0 || selectedTag === tagItem.name
-          );
-          const themeTags = visibleTags.filter(
-            (t) => !t.description.startsWith('【元标签】')
-          );
-          const metaTags = visibleTags.filter(
-            (t) => t.description.startsWith('【元标签】')
-          );
-          return (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
-                <button
-                  type="button"
-                  className={`jade-tag-pill${selectedTag === null ? ' is-active' : ''}`}
-                  aria-pressed={selectedTag === null}
-                  onClick={() => handleSelectTag(null)}
-                  style={tagButtonStyle(selectedTag === null)}
-                >
-                  全部标签
-                </button>
-                {themeTags.map((tagItem) => (
-                  <button
-                    key={tagItem.id}
-                    type="button"
-                    className={`jade-tag-pill${selectedTag === tagItem.name ? ' is-active' : ''}`}
-                    aria-pressed={selectedTag === tagItem.name}
-                    onClick={() => handleSelectTag(tagItem.name)}
-                    title={tagItem.description || tagItem.name}
-                    style={tagButtonStyle(selectedTag === tagItem.name)}
-                  >
-                    #{tagItem.name} · {tagItem.resource_count}
-                    {tagItem.category_names.length === 0 && (
-                      <span style={{ marginLeft: '6px', fontSize: '11px', opacity: 0.75 }}>(未归类)</span>
-                    )}
-                  </button>
-                ))}
-              </div>
-              {metaTags.length > 0 && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', paddingTop: '10px', borderTop: '1px dashed rgba(148, 163, 184, 0.35)' }}>
-                  <span style={{ fontSize: '12px', color: '#475569', fontWeight: 600 }}>正交元标签（状态区分）：</span>
-                  {metaTags.map((tagItem) => (
-                    <button
-                      key={tagItem.id}
-                      type="button"
-                      className={`jade-tag-chip${selectedTag === tagItem.name ? ' is-active' : ''}`}
-                      aria-pressed={selectedTag === tagItem.name}
-                      onClick={() => handleSelectTag(tagItem.name)}
-                      title={tagItem.description || tagItem.name}
-                      style={{ ...tagButtonStyle(selectedTag === tagItem.name), cursor: 'pointer' }}
-                    >
-                      【{tagItem.name}】· {tagItem.resource_count}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })()}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
+          <button
+            type="button"
+            className={`jade-tag-pill${selectedTag === null ? ' is-active' : ''}`}
+            aria-pressed={selectedTag === null}
+            onClick={() => handleSelectTag(null)}
+            style={tagButtonStyle(selectedTag === null)}
+          >
+            全部标签
+          </button>
+          {tags
+            .filter((tagItem) => !hideEmptyTags || tagItem.resource_count > 0 || selectedTag === tagItem.name)
+            .map((tagItem) => (
+              <button
+                key={tagItem.id}
+                type="button"
+                className={`jade-tag-pill${selectedTag === tagItem.name ? ' is-active' : ''}`}
+                aria-pressed={selectedTag === tagItem.name}
+                onClick={() => handleSelectTag(tagItem.name)}
+                title={tagItem.description || tagItem.name}
+                style={tagButtonStyle(selectedTag === tagItem.name)}
+              >
+                #{tagItem.name} · {tagItem.resource_count}
+                {tagItem.category_names.length === 0 && (
+                  <span style={{ marginLeft: '6px', fontSize: '11px', opacity: 0.75 }}>(未归类)</span>
+                )}
+              </button>
+            ))}
+        </div>
 
         {!loading && !loadError && tags.length === 0 && (
           <p style={{ color: '#64748b', fontSize: '13px', marginTop: '12px', marginBottom: 0 }}>

@@ -28,9 +28,7 @@ def list_categories():
                     (
                         SELECT COUNT(DISTINCT ct.tag_id)
                         FROM category_tags ct
-                        JOIN tags t_ct ON t_ct.id = ct.tag_id
                         WHERE ct.category_id = c.id
-                          AND COALESCE(t_ct.description, '') NOT LIKE '【元标签】%'
                     ) AS tag_count,
                     (
                         SELECT COUNT(DISTINCT r_pub.id)
@@ -130,10 +128,7 @@ def list_tags(category_id: Optional[int] = None):
                     WHERE ct_filter.tag_id = t.id AND ct_filter.category_id = %s
                 ))
                 GROUP BY t.id
-                ORDER BY
-                    CASE WHEN COALESCE(t.description, '') LIKE '【元标签】%%' THEN 1 ELSE 0 END ASC,
-                    resource_count DESC,
-                    t.name ASC
+                ORDER BY resource_count DESC, t.name ASC
                 """,
                 (category_id, category_id),
             )

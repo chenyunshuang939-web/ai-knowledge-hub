@@ -8,7 +8,7 @@
   {
     "id": "q02",
     "query": "如何克服拖延马上开始行动",
-    "recommended_tags": ["心性磨练与专注力", "心法"],
+    "recommended_tags": ["心性磨练与专注力"],
     "expected_titles": ["James Clear：战胜拖延症指南（Procrastination & 2-Minute Rule）"]
   },
   {
@@ -26,13 +26,13 @@
   {
     "id": "q05",
     "query": "化学键和元素周期律是怎么把微观粒子组合成万物的",
-    "recommended_tags": ["化学反应与物质构成", "公理"],
+    "recommended_tags": ["化学反应与物质构成"],
     "expected_titles": ["化学的底层秩序：元素周期律、化学键与分子结构（MIT 5.111）", "化学热力学、反应动力学与材料演进（Chemistry LibreTexts 核心导论）"]
   },
   {
     "id": "q06",
     "query": "王阳明知行合一事上磨练",
-    "recommended_tags": ["东方智慧与心学实践", "心法"],
+    "recommended_tags": ["东方智慧与心学实践"],
     "expected_titles": ["《传习录》在线精校原典（王阳明）"]
   },
   {
@@ -50,13 +50,13 @@
   {
     "id": "q09",
     "query": "伴侣吵架冷战怎么沟通",
-    "recommended_tags": ["人际关系与社交边界", "心法"],
+    "recommended_tags": ["人际关系与社交边界"],
     "expected_titles": ["毁掉亲密关系的“末日四骑士”及化解之道", "Gottman 研究所：学会“转向彼此”（Turn Toward Instead of Away）", "非暴力沟通国际中心（CNVC）：共情倾听与冲突化解指南"]
   },
   {
     "id": "q10",
     "query": "看书很多但很快就忘怎么办",
-    "recommended_tags": ["信息处理与学习科学", "心法"],
+    "recommended_tags": ["信息处理与学习科学"],
     "expected_titles": ["如何阅读一本书：四个阅读层次实战指南", "增强长期记忆（Augmenting Long-term Memory）", "常青笔记系统（Evergreen Notes）"]
   },
   {
@@ -68,31 +68,31 @@
   {
     "id": "q12",
     "query": "普通人怎么理解投资与金钱心理",
-    "recommended_tags": ["金融市场与资产配置", "心法"],
+    "recommended_tags": ["金融市场与资产配置"],
     "expected_titles": ["金钱心理学（The Psychology of Money · 原版经典长文）", "如何不靠运气致富（How to Get Rich）", "普通人最稳妥的长期投资原则（Bogleheads 投资哲学）"]
   },
   {
     "id": "q13",
     "query": "贝叶斯概率如何根据证据更新",
-    "recommended_tags": ["概率、统计与不确定性", "公理"],
+    "recommended_tags": ["概率、统计与不确定性"],
     "expected_titles": ["贝叶斯定理：改变信念的几何直觉", "Seeing Theory：概率论与统计学的交互式可视化指南"]
   },
   {
     "id": "q14",
     "query": "经常熬夜睡不好影响精力",
-    "recommended_tags": ["生理机能与精力管理", "心法"],
+    "recommended_tags": ["生理机能与精力管理"],
     "expected_titles": ["James Clear：科学睡眠习惯指南（How to Sleep Better）"]
   },
   {
     "id": "q15",
     "query": "手机短视频刷不停如何数字戒断",
-    "recommended_tags": ["心性磨练与专注力", "心法"],
+    "recommended_tags": ["心性磨练与专注力"],
     "expected_titles": ["数字极简主义专栏（Study Hacks / Digital Minimalism）"]
   },
   {
     "id": "q16",
     "query": "总是过度自责怎么和自己和解",
-    "recommended_tags": ["情绪觉察与心理防御", "心法"],
+    "recommended_tags": ["情绪觉察与心理防御"],
     "expected_titles": ["自我关怀的三大核心要素（Self-Compassion）"]
   },
   {
@@ -116,37 +116,37 @@
   {
     "id": "q20",
     "query": "海权陆权和咽喉航道如何决定地缘政治国际博弈",
-    "recommended_tags": ["地缘政治与国际博弈", "模型"],
+    "recommended_tags": ["地缘政治与国际博弈"],
     "expected_titles": ["海权、陆权与地缘战略要冲：国际博弈的地理底层逻辑（Geopolitics · CFR）", "国际贸易、全球化与逆全球化百年数据图谱（Trade & Globalization · OWID）"]
   },
   {
     "id": "q21",
     "query": "怎么在不对称风险和黑天鹅冲击下用杠铃策略实现反脆弱",
-    "recommended_tags": ["概率、统计与不确定性", "模型"],
+    "recommended_tags": ["概率、统计与不确定性"],
     "expected_titles": ["反脆弱与黑天鹅：不对称风险下的生存法则（Antifragile & Fat Tails）"]
   },
   {
     "id": "q22",
     "query": "中国书法线条笔势与音乐艺术审美为什么能滋养灵魂",
-    "recommended_tags": ["艺术审美与感官滋养", "心法"],
+    "recommended_tags": ["艺术审美与感官滋养"],
     "expected_titles": ["中国书法美学与线条韵律：笔势、结构与留白气韵（故宫法书典藏）", "美学哲学导论：什么是审美判断与美的本质（Aesthetic Judgment · SEP）", "音乐为什么能直击灵魂：音乐哲学与情感结构（Philosophy of Music · SEP）"]
   },
   {
     "id": "q23",
     "query": "越想强行掌控反而适得其反怎么理解无为与顺应自然",
-    "recommended_tags": ["东方智慧与心学实践", "公理"],
+    "recommended_tags": ["东方智慧与心学实践"],
     "expected_titles": ["《道德经》中英对照在线原典（老子）", "道家哲学体系深度综述（Daoism - Stanford Encyclopedia）", "《庄子》精校在线原典（庄周）"]
   },
   {
     "id": "q24",
     "query": "学线性代数矩阵特征向量和微积分背后的几何直觉",
-    "recommended_tags": ["数理公理与形式科学", "公理"],
+    "recommended_tags": ["数理公理与形式科学"],
     "expected_titles": ["线性代数的本质（Essence of Linear Algebra）", "微积分的本质（Essence of Calculus）"]
   },
   {
     "id": "q25",
     "query": "什么机会都想接结果精力彻底分散怎么学会拒绝",
-    "recommended_tags": ["决策科学与行为偏差", "心法"],
+    "recommended_tags": ["决策科学与行为偏差"],
     "expected_titles": ["不是“非做不可”，就说“不”（Hell Yeah or No）", "如何虚度时间与金钱（How to Lose Time and Money）"]
   },
   {
