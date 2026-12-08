@@ -1,20 +1,27 @@
 import html
 import ipaddress
+import os
 import re
 import socket
 import urllib.error
 import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
-from typing import List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from fastapi import HTTPException
 
 from schemas import UrlMetadataResponse
+from services.rag_service import call_deepseek_json, get_rag_config
+
+try:
+    import trafilatura
+except ImportError:  # pragma: no cover - 可选降级至内置 HTMLParser
+    trafilatura = None
 
 
 class _HeadMetaParser(HTMLParser):
-    """提取网页 <title>、OpenGraph/meta 标签与可读 Markdown 正文。"""
+    """提取网页 <title>、OpenGraph/meta 标签与可读 Markdown 正文（兜底解析器）。"""
 
     _SKIP_TAGS = {"script", "style", "nav", "header", "footer", "aside", "noscript", "svg", "form", "button"}
     _BLOCK_TAGS = {"p", "div", "section", "article", "main", "tr", "hr"}
@@ -135,12 +142,7 @@ class _HeadMetaParser(HTMLParser):
     @property
     def markdown_content(self) -> str:
         raw = "".join(self._main_chunks) if len("".join(self._main_chunks).strip()) >= 150 else "".join(self._body_chunks)
-        lines = [line.strip() for line in raw.splitlines()]
-        normalized = "\n".join(lines)
-        normalized = re.sub(r"\n{3,}", "\n\n", normalized).strip()
-        if len(normalized) > 50000:
-            normalized = normalized[:50000].rstrip() + "\n\n..."
-        return normalized
+        return _normalize_markdown(raw)
 
 
 _BAD_SHELL_MARKERS = (
@@ -151,6 +153,7 @@ _BAD_SHELL_MARKERS = (
     "403 forbidden",
     "404 not found",
     "checking your browser",
+    "attention required! | cloudflare",
 )
 
 _BLOCKED_NETWORKS = (
@@ -167,8 +170,17 @@ _BLOCKED_NETWORKS = (
 )
 
 
+def _normalize_markdown(raw: str, max_chars: int = 50000) -> str:
+    lines = [line.rstrip() for line in (raw or "").replace("\r\n", "\n").splitlines()]
+    normalized = "\n".join(lines)
+    normalized = re.sub(r"\n{3,}", "\n\n", normalized).strip()
+    if len(normalized) > max_chars:
+        normalized = normalized[:max_chars].rstrip() + "\n\n..."
+    return normalized
+
+
 def _validate_extracted_body(markdown_text: str) -> tuple[bool, str]:
-    compact = re.sub(r"\s+", "", markdown_text)
+    compact = re.sub(r"\s+", "", markdown_text or "")
     if len(compact) < 120:
         return False, "网页未提取到足够的正文内容（可能是动态渲染页或视频页），建议选择“仅展示外链”或手动粘贴正文"
     lowered = markdown_text.lower()
@@ -245,6 +257,140 @@ def _suggest_content_type(parsed: urllib.parse.ParseResult, og_type: str) -> str
     return "article"
 
 
+def _extract_with_trafilatura(html_text: str, final_url: str) -> Tuple[str, dict]:
+    """第 1 级：使用 trafilatura 剥离导航/广告并抽取高信噪比 Markdown 正文与元数据。"""
+    if trafilatura is None or not html_text.strip():
+        return "", {}
+    try:
+        md = trafilatura.extract(
+            html_text,
+            url=final_url,
+            output_format="markdown",
+            include_links=False,
+            include_tables=True,
+            include_comments=False,
+            favor_recall=True,
+        )
+        meta_obj = trafilatura.extract_metadata(html_text, default_url=final_url)
+        meta_dict = {}
+        if meta_obj is not None:
+            meta_dict = {
+                "title": _clean_text(getattr(meta_obj, "title", "") or ""),
+                "author": _clean_text(getattr(meta_obj, "author", "") or ""),
+                "description": _clean_text(getattr(meta_obj, "description", "") or ""),
+                "sitename": _clean_text(getattr(meta_obj, "sitename", "") or ""),
+            }
+        return _normalize_markdown(md or ""), meta_dict
+    except Exception:
+        return "", {}
+
+
+def _fetch_via_jina_reader(target_url: str) -> Tuple[str, str]:
+    """第 2 级兜底：通过 Jina Reader (r.jina.ai) 抓取动态 JS 渲染页或轻反爬页面的 Markdown 正文。"""
+    jina_url = f"https://r.jina.ai/{target_url}"
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Accept": "text/plain, text/markdown;q=0.9,*/*;q=0.8",
+        "X-Return-Format": "markdown",
+    }
+    jina_key = os.getenv("JINA_API_KEY", "").strip()
+    if jina_key:
+        headers["Authorization"] = f"Bearer {jina_key}"
+
+    opener = urllib.request.build_opener(_SafeRedirectHandler())
+    req = urllib.request.Request(jina_url, headers=headers)
+    try:
+        with opener.open(req, timeout=18) as resp:
+            if resp.status >= 400:
+                return "", ""
+            raw_text = _decode_html_bytes(resp.read(1536 * 1024), resp.headers.get_content_charset())
+    except Exception:
+        return "", ""
+
+    # 若返回体仍是原始 HTML 壳（如测试环境 mock），不按 Jina Markdown 处理
+    stripped = raw_text.lstrip()
+    if stripped.lower().startswith(("<!doctype", "<html")):
+        return "", ""
+
+    jina_title = ""
+    title_match = re.search(r"^Title:\s*(.+)$", raw_text, re.MULTILINE)
+    if title_match:
+        jina_title = _clean_text(title_match.group(1))
+
+    body_marker = "Markdown Content:"
+    if body_marker in raw_text:
+        body_part = raw_text.split(body_marker, 1)[1]
+    else:
+        body_part = raw_text
+
+    return jina_title, _normalize_markdown(body_part)
+
+
+def enrich_metadata_with_ai(
+    *,
+    title: str,
+    author: str,
+    summary: str,
+    content: str,
+    categories: List[Dict],
+    tags: List[Dict],
+) -> Dict:
+    """可选 AI 预整理：基于站内真实 6 主域 × 28 标签，生成结构化中文导读与归类建议。"""
+    api_key, base_url, model = get_rag_config()
+    if not api_key or api_key == "your_deepseek_api_key_here":
+        return {"ai_enriched": False}
+    if not (title.strip() or content.strip()):
+        return {"ai_enriched": False}
+
+    cat_lines = "\n".join(f"- {c['name']}：{c.get('description', '')}" for c in categories)
+    tag_lines = "\n".join(f"- {t['name']}（主域：{'/'.join(t.get('category_names', []))}）：{t.get('description', '')}" for t in tags)
+
+    excerpt = (content or summary or "")[:5500]
+    system_prompt = (
+        "你是高信噪比个人知识库的策展编辑。请阅读给定文章正文片段，输出严格合法的 JSON：\n"
+        "{\n"
+        '  "summary": "【讨论问题】...【适合谁】...【为什么值得看】...（100~180字中文，严谨克制，不编造原文未提及内容）",\n'
+        '  "primary_category_name": "必须从给定6个主域名称中精确选1个",\n'
+        '  "tags": ["从给定二级标签名称中精确选1到3个，允许跨主域关联"],\n'
+        '  "chinese_digest": "若原文为英文，用中文提炼 3~5 条结构化核心脉络（Markdown 列表）；若原文已是中文则留空字符串"\n'
+        "}\n"
+        "严禁发明列表之外的主域或标签名称。"
+    )
+    user_prompt = (
+        f"可选一级主域（只能选 1 个）：\n{cat_lines}\n\n"
+        f"可选二级标签（选 1~3 个）：\n{tag_lines}\n\n"
+        f"文章标题：{title}\n作者/来源：{author}\n原简介：{summary}\n\n正文节选：\n{excerpt}"
+    )
+
+    try:
+        result = call_deepseek_json(system_prompt, user_prompt, api_key, base_url, model)
+    except HTTPException:
+        return {"ai_enriched": False}
+
+    cat_by_name = {c["name"]: c["id"] for c in categories}
+    valid_tag_names = {t["name"] for t in tags}
+
+    chosen_cat_name = str(result.get("primary_category_name") or "").strip()
+    chosen_cat_id = cat_by_name.get(chosen_cat_name)
+    if chosen_cat_id is None:
+        chosen_cat_name = ""
+
+    raw_tags = result.get("tags") if isinstance(result.get("tags"), list) else []
+    clean_tags = list(dict.fromkeys(str(t).strip() for t in raw_tags if str(t).strip() in valid_tag_names))[:3]
+
+    ai_summary = str(result.get("summary") or "").strip()
+    chinese_digest = str(result.get("chinese_digest") or "").strip()
+
+    return {
+        "ai_enriched": True,
+        "summary": ai_summary,
+        "primary_category_id": chosen_cat_id,
+        "primary_category_name": chosen_cat_name,
+        "tags": clean_tags,
+        "chinese_digest": chinese_digest,
+    }
+
+
 def verify_url_accessible(raw_url: str, require_body: bool = False):
     _validate_public_url(raw_url)
     opener = urllib.request.build_opener(_SafeRedirectHandler())
@@ -264,10 +410,13 @@ def verify_url_accessible(raw_url: str, require_body: bool = False):
                 ct = resp.headers.get("Content-Type", "").lower()
                 if "html" in ct or "xml" in ct:
                     html_text = _decode_html_bytes(resp.read(512 * 1024), resp.headers.get_content_charset())
-                    parser = _HeadMetaParser()
-                    parser.feed(html_text)
-                    parser.close()
-                    ok, reason = _validate_extracted_body(parser.markdown_content)
+                    traf_md, _ = _extract_with_trafilatura(html_text, resp.geturl())
+                    ok, reason = _validate_extracted_body(traf_md)
+                    if not ok:
+                        parser = _HeadMetaParser()
+                        parser.feed(html_text)
+                        parser.close()
+                        ok, reason = _validate_extracted_body(parser.markdown_content)
                     if not ok:
                         raise HTTPException(status_code=400, detail=f"网页内容校验未通过：{reason}")
     except HTTPException:
@@ -280,9 +429,16 @@ def verify_url_accessible(raw_url: str, require_body: bool = False):
         raise HTTPException(status_code=400, detail="原文链接无法连接或超时，未放入数据库")
 
 
-def extract_url_metadata(raw_url: str) -> UrlMetadataResponse:
+def extract_url_metadata(
+    raw_url: str,
+    *,
+    use_jina_fallback: bool = True,
+    ai_enrich: bool = False,
+    categories: Optional[List[Dict]] = None,
+    tags: Optional[List[Dict]] = None,
+) -> UrlMetadataResponse:
     clean_url = raw_url.strip()
-    _validate_public_url(clean_url)
+    initial_parsed = _validate_public_url(clean_url)
 
     opener = urllib.request.build_opener(_SafeRedirectHandler())
     request = urllib.request.Request(
@@ -294,48 +450,135 @@ def extract_url_metadata(raw_url: str) -> UrlMetadataResponse:
         },
     )
 
+    final_url = clean_url
+    final_parsed = initial_parsed
+    html_text = ""
+    direct_error_detail = ""
+
     try:
-        with opener.open(request, timeout=8) as resp:
+        with opener.open(request, timeout=10) as resp:
             final_url = resp.geturl()
             final_parsed = _validate_public_url(final_url)
             content_type_header = resp.headers.get("Content-Type", "")
             if "html" not in content_type_header.lower() and "xml" not in content_type_header.lower():
                 raise HTTPException(status_code=400, detail="该链接不是常规网页（如 PDF/图片/文件），请手动填写标题与介绍")
-            raw_bytes = resp.read(1536 * 1024)
+            raw_bytes = resp.read(2048 * 1024)
             html_text = _decode_html_bytes(raw_bytes, resp.headers.get_content_charset())
     except HTTPException:
         raise
     except urllib.error.HTTPError as exc:
-        raise HTTPException(
-            status_code=502,
-            detail=f"目标网站返回 HTTP {exc.code}（可能限制自动读取），请手动填写标题与介绍",
-        )
+        if exc.code in (404, 410):
+            raise HTTPException(
+                status_code=502,
+                detail=f"目标网站返回 HTTP {exc.code}（页面不存在或已失效）",
+            )
+        direct_error_detail = f"目标网站返回 HTTP {exc.code}（可能限制自动读取）"
     except (urllib.error.URLError, TimeoutError, OSError):
-        raise HTTPException(status_code=502, detail="读取网页超时或连接失败，请手动填写标题与介绍")
+        direct_error_detail = "直连网页超时或连接失败"
 
     parser = _HeadMetaParser()
-    parser.feed(html_text)
-    parser.close()
+    if html_text:
+        parser.feed(html_text)
+        parser.close()
+
+    traf_md, traf_meta = _extract_with_trafilatura(html_text, final_url)
+    html_md = parser.markdown_content if html_text else ""
 
     title = _clean_text(
         parser.meta.get("og:title")
         or parser.meta.get("twitter:title")
         or parser.page_title
+        or traf_meta.get("title")
     )
     author = _clean_text(
         parser.meta.get("author")
         or parser.meta.get("article:author")
+        or traf_meta.get("author")
         or parser.meta.get("og:site_name")
+        or traf_meta.get("sitename")
         or (final_parsed.hostname or "")
     )
     summary = _clean_text(
         parser.meta.get("og:description")
         or parser.meta.get("description")
+        or traf_meta.get("description")
         or parser.meta.get("twitter:description")
     )
     suggested_type = _suggest_content_type(final_parsed, parser.meta.get("og:type", ""))
-    extracted_md = parser.markdown_content
-    content_valid, content_warning = _validate_extracted_body(extracted_md)
+
+    # 三级正文抽取优先链：trafilatura -> 内置 HTMLParser -> Jina Reader 渲染兜底
+    extracted_md = ""
+    extraction_method = "none"
+    content_valid = False
+    content_warning = ""
+
+    if traf_md:
+        ok, warn = _validate_extracted_body(traf_md)
+        if ok:
+            extracted_md = traf_md
+            extraction_method = "trafilatura"
+            content_valid = True
+            content_warning = "已通过 trafilatura 抽取干净 Markdown 正文，可直接站内阅读"
+        else:
+            content_warning = warn
+
+    if not content_valid and html_md:
+        ok, warn = _validate_extracted_body(html_md)
+        if ok:
+            extracted_md = html_md
+            extraction_method = "html_parser"
+            content_valid = True
+            content_warning = warn
+        elif not content_warning:
+            content_warning = warn
+
+    if not content_valid and use_jina_fallback:
+        jina_title, jina_md = _fetch_via_jina_reader(final_url)
+        if jina_md:
+            ok, _ = _validate_extracted_body(jina_md)
+            if ok:
+                extracted_md = jina_md
+                extraction_method = "jina_reader"
+                content_valid = True
+                content_warning = "已通过 Jina Reader 深度渲染抽取完整 Markdown 正文，可直接站内阅读"
+                if jina_title and not title:
+                    title = jina_title
+
+    if not content_valid and direct_error_detail:
+        raise HTTPException(status_code=502, detail=f"{direct_error_detail}，且深度渲染兜底未获取到正文，请手动填写")
+
+    if not content_valid and not content_warning:
+        content_warning = "网页未提取到足够的正文内容，建议选择“仅展示外链”或手动粘贴正文"
+
+    # 可选 AI 预整理与 6×28 自动归类
+    suggested_primary_category_id: Optional[int] = None
+    suggested_primary_category_name = ""
+    suggested_tags: List[str] = []
+    ai_enriched = False
+
+    if ai_enrich and categories is not None and tags is not None:
+        ai_res = enrich_metadata_with_ai(
+            title=title,
+            author=author,
+            summary=summary,
+            content=extracted_md,
+            categories=categories,
+            tags=tags,
+        )
+        if ai_res.get("ai_enriched"):
+            ai_enriched = True
+            if ai_res.get("summary"):
+                summary = ai_res["summary"]
+            suggested_primary_category_id = ai_res.get("primary_category_id")
+            suggested_primary_category_name = ai_res.get("primary_category_name", "")
+            suggested_tags = ai_res.get("tags", [])
+            chinese_digest = ai_res.get("chinese_digest", "")
+            if chinese_digest and extracted_md:
+                extracted_md = f"## 中文核心精读\n\n{chinese_digest}\n\n---\n\n{extracted_md}"
+            if content_valid:
+                content_warning = f"{content_warning} · AI 已生成导读并预选主域与标签"
+            else:
+                content_warning = f"{content_warning} · AI 已根据简介预选主域与标签"
 
     return UrlMetadataResponse(
         url=final_url,
@@ -346,4 +589,9 @@ def extract_url_metadata(raw_url: str) -> UrlMetadataResponse:
         content=extracted_md if content_valid else "",
         content_valid=content_valid,
         content_warning=content_warning,
+        extraction_method=extraction_method,
+        suggested_primary_category_id=suggested_primary_category_id,
+        suggested_primary_category_name=suggested_primary_category_name,
+        suggested_tags=suggested_tags,
+        ai_enriched=ai_enriched,
     )

@@ -4,7 +4,7 @@ from typing import List, Optional
 from fastapi import APIRouter, HTTPException
 
 from db import get_db_connection
-from routers.categories_tags import list_tags
+from routers.categories_tags import list_categories, list_tags
 from schemas import (
     ALLOWED_BOOKMARK_STATUSES,
     ALLOWED_CONTENT_TYPES,
@@ -579,4 +579,21 @@ def rag_ask(req: RagAskRequest):
 
 @router.post("/api/metadata/fetch", response_model=UrlMetadataResponse)
 def fetch_url_metadata(req: UrlMetadataRequest):
-    return extract_url_metadata(req.url)
+    categories_ctx = None
+    tags_ctx = None
+    if req.ai_enrich:
+        categories_ctx = [
+            {"id": c.id, "name": c.name, "description": c.description}
+            for c in list_categories()
+        ]
+        tags_ctx = [
+            {"id": t.id, "name": t.name, "description": t.description, "category_names": t.category_names}
+            for t in list_tags()
+        ]
+    return extract_url_metadata(
+        req.url,
+        use_jina_fallback=req.use_jina_fallback,
+        ai_enrich=req.ai_enrich,
+        categories=categories_ctx,
+        tags=tags_ctx,
+    )

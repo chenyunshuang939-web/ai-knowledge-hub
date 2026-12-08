@@ -93,3 +93,16 @@ CREATE TABLE IF NOT EXISTS resource_chunks (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (resource_id, chunk_index)
 );
+
+-- 11. 优质 RSS / Atom 订阅源表：支持定期或一键拉取最新全文进入待核验队列
+CREATE TABLE IF NOT EXISTS rss_sources (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    feed_url TEXT UNIQUE NOT NULL,
+    default_primary_category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+    default_tags TEXT[] DEFAULT '{}',
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    last_fetched_at TIMESTAMP WITH TIME ZONE,
+    last_status VARCHAR(255) NOT NULL DEFAULT '',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);

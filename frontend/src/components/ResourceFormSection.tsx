@@ -38,8 +38,9 @@ export function ResourceFormSection({
   const [content, setContent] = useState(() => editingResource?.content ?? '');
   const [verifyUrlOnSave, setVerifyUrlOnSave] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [fetchingMeta, setFetchingMeta] = useState(false);
+  const [fetchingMetaMode, setFetchingMetaMode] = useState<'none' | 'plain' | 'ai'>('none');
   const [metaNotice, setMetaNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const fetchingMeta = fetchingMetaMode !== 'none';
 
   const resetFields = () => {
     setTitle('');
@@ -55,13 +56,13 @@ export function ResourceFormSection({
     setMetaNotice(null);
   };
 
-  const handleFetchUrlMetadata = async () => {
+  const handleFetchUrlMetadata = async (aiEnrich: boolean) => {
     const targetUrl = sourceUrl.trim();
     if (!targetUrl) {
       setMetaNotice({ type: 'err', text: '请先输入或粘贴原文链接' });
       return;
     }
-    setFetchingMeta(true);
+    setFetchingMetaMode(aiEnrich ? 'ai' : 'plain');
     setMetaNotice(null);
     try {
       const data = await requestJson<UrlMetadataResponse>(
@@ -69,7 +70,11 @@ export function ResourceFormSection({
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: targetUrl }),
+          body: JSON.stringify({
+            url: targetUrl,
+            use_jina_fallback: true,
+            ai_enrich: aiEnrich,
+          }),
         },
         '读取网页信息失败'
       );
@@ -78,6 +83,12 @@ export function ResourceFormSection({
       if (data.author) setAuthor(data.author);
       if (data.summary) setSummary(data.summary);
       if (data.suggested_content_type) setContentType(data.suggested_content_type);
+      if (data.suggested_primary_category_id !== null) {
+        setPrimaryCategoryId(data.suggested_primary_category_id);
+      }
+      if (data.suggested_tags && data.suggested_tags.length > 0) {
+        setTagsInput(data.suggested_tags.join(', '));
+      }
       if (data.content_valid && data.content) {
         setContent(data.content);
         if (editingResource === null) {
@@ -98,7 +109,7 @@ export function ResourceFormSection({
         text: err instanceof Error ? err.message : '读取网页信息失败，请手动填写',
       });
     } finally {
-      setFetchingMeta(false);
+      setFetchingMetaMode('none');
     }
   };
 
@@ -199,10 +210,19 @@ export function ResourceFormSection({
               type="button"
               className="jade-btn"
               disabled={fetchingMeta}
-              onClick={handleFetchUrlMetadata}
+              onClick={() => handleFetchUrlMetadata(false)}
               style={{ padding: '10px 14px', color: '#1d4ed8', cursor: fetchingMeta ? 'not-allowed' : 'pointer', fontSize: '13px', fontWeight: 500 }}
             >
-              {fetchingMeta ? '读取中...' : '自动读取信息'}
+              {fetchingMetaMode === 'plain' ? '抓取全文中...' : '抓取全文'}
+            </button>
+            <button
+              type="button"
+              className="jade-btn-primary"
+              disabled={fetchingMeta}
+              onClick={() => handleFetchUrlMetadata(true)}
+              style={{ padding: '10px 14px', cursor: fetchingMeta ? 'not-allowed' : 'pointer', fontSize: '13px', fontWeight: 500 }}
+            >
+              {fetchingMetaMode === 'ai' ? '抓取并归类中...' : '抓取全文 + AI 归类'}
             </button>
           </div>
           {metaNotice && (

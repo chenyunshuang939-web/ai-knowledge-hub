@@ -168,6 +168,8 @@ class RecommendResponse(BaseModel):
 
 class UrlMetadataRequest(BaseModel):
     url: str
+    use_jina_fallback: bool = True
+    ai_enrich: bool = False
 
 
 class UrlMetadataResponse(BaseModel):
@@ -179,6 +181,54 @@ class UrlMetadataResponse(BaseModel):
     content: str
     content_valid: bool
     content_warning: str
+    extraction_method: str = "html_parser"
+    suggested_primary_category_id: Optional[int] = None
+    suggested_primary_category_name: str = ""
+    suggested_tags: List[str] = []
+    ai_enriched: bool = False
+
+
+class RssSourceCreateRequest(BaseModel):
+    name: str
+    feed_url: str
+    default_primary_category_id: Optional[int] = None
+    default_tags: List[str] = []
+
+
+class RssSourceItem(BaseModel):
+    id: int
+    name: str
+    feed_url: str
+    default_primary_category_id: Optional[int] = None
+    default_primary_category_name: str = ""
+    default_tags: List[str] = []
+    enabled: bool = True
+    last_fetched_at: Optional[str] = None
+    last_status: str = ""
+
+
+class FeedSyncRequest(BaseModel):
+    limit: int = 3
+    ai_enrich: bool = True
+
+
+class FeedSyncEntryResult(BaseModel):
+    title: str
+    url: str
+    status: str
+    resource_id: Optional[int] = None
+    extraction_method: str = ""
+    detail: str = ""
+
+
+class FeedSyncResponse(BaseModel):
+    feed_id: Optional[int] = None
+    feed_name: str = ""
+    fetched: int = 0
+    inserted_pending: int = 0
+    skipped_duplicate: int = 0
+    failed: int = 0
+    entries: List[FeedSyncEntryResult] = []
 
 
 class RagStatusResponse(BaseModel):

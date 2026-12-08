@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 import db
 from db import DB_DSN, ensure_schema, get_db_connection  # noqa: F401
-from routers import categories_tags, interactions, resources, users
+from routers import categories_tags, feeds, interactions, resources, users
 
 
 @asynccontextmanager
@@ -44,3 +44,4 @@ app.include_router(categories_tags.router)
 app.include_router(users.router)
 app.include_router(resources.router)
 app.include_router(interactions.router)
+app.include_router(feeds.router)
