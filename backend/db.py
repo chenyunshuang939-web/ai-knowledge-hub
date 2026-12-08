@@ -135,17 +135,6 @@ def ensure_schema():
                 END $$;
                 CREATE UNIQUE INDEX IF NOT EXISTS uq_resource_chunks_res_idx
                     ON resource_chunks (resource_id, chunk_index);
-                CREATE TABLE IF NOT EXISTS rss_sources (
-                    id SERIAL PRIMARY KEY,
-                    name VARCHAR(100) NOT NULL,
-                    feed_url TEXT UNIQUE NOT NULL,
-                    default_primary_category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
-                    default_tags TEXT[] DEFAULT '{}',
-                    enabled BOOLEAN NOT NULL DEFAULT TRUE,
-                    last_fetched_at TIMESTAMP WITH TIME ZONE,
-                    last_status VARCHAR(255) NOT NULL DEFAULT '',
-                    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-                );
             """)
 
             # 仅在尚无用户时初始化默认读者账号

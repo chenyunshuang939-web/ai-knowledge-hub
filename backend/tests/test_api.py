@@ -670,7 +670,7 @@ def test_rag_ask_grounded_citations_and_refusal(client, monkeypatch):
     assert any("自我接纳练习" in it["resource"]["title"] for it in cat_rec["items"])
 
 
-def test_jina_fallback_ai_enrich_and_rss_pending_ingestion(client, monkeypatch):
+def test_jina_fallback_and_ai_enrich(client, monkeypatch):
     import json as _json
     from services import rag_service, url_fetcher
 
@@ -690,17 +690,8 @@ def test_jina_fallback_ai_enrich_and_rss_pending_ingestion(client, monkeypatch):
         json={"name": "底层思维模型", "description": "第一性原理与逆向思维", "category_ids": [think_cat["id"]]},
     )
 
-    # 1) 验证 Jina Reader 兜底 + DeepSeek AI 预归类（仅保留合法标签，过滤幻觉标签）
+    # 验证 Jina Reader 兜底 + DeepSeek AI 预归类（仅保留合法标签，过滤幻觉标签）
     monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test-mock")
-
-    rss_xml = """<?xml version="1.0" encoding="UTF-8"?>
-    <rss version="2.0"><channel><title>Insight Blog</title>
-      <item>
-        <title>First Principles Thinking</title>
-        <link>https://blog.example.org/first-principles</link>
-        <description>Breaking problems down to basic truths.</description>
-      </item>
-    </channel></rss>"""
 
     jina_markdown = (
         "Title: First Principles Thinking\n"
@@ -739,11 +730,8 @@ def test_jina_fallback_ai_enrich_and_rss_pending_ingestion(client, monkeypatch):
     class _SmartOpener:
         def open(self, req, timeout=10):
             url = req.full_url
-            if url.endswith("/feed.xml"):
-                return _FakeResp(url, rss_xml, "application/rss+xml; charset=utf-8")
             if url.startswith("https://r.jina.ai/"):
                 return _FakeResp(url, jina_markdown, "text/plain; charset=utf-8")
-            # 模拟源站返回 JS 空壳页，触发 Jina Reader 兜底
             return _FakeResp(url, "<html><head><title>JS App</title></head><body><div id='root'></div></body></html>")
 
     monkeypatch.setattr(main.urllib.request, "build_opener", lambda *a: _SmartOpener())
@@ -787,32 +775,5 @@ def test_jina_fallback_ai_enrich_and_rss_pending_ingestion(client, monkeypatch):
     assert meta["suggested_tags"] == ["底层思维模型"]
     assert "## 中文核心精读" in meta["content"]
     assert "## Why First Principles Matter" in meta["content"]
-
-    # 2) 验证 RSS 订阅源 SSRF 校验、入库 pending_review 隔离与二次同步自动去重
-    assert client.post("/api/feeds", json={"name": "Bad", "feed_url": "http://127.0.0.1/rss"}).status_code == 400
-    feed = client.post(
-        "/api/feeds",
-        json={"name": "Insight Blog", "feed_url": "https://blog.example.org/feed.xml", "default_primary_category_id": think_cat["id"]},
-    ).json()
-    assert feed["name"] == "Insight Blog"
-
-    sync1 = client.post(f"/api/feeds/{feed['id']}/sync", json={"limit": 3, "ai_enrich": True}).json()
-    assert sync1["inserted_pending"] == 1
-    assert sync1["skipped_duplicate"] == 0
-    assert sync1["entries"][0]["extraction_method"] == "jina_reader"
-
-    # 待核验内容严禁出现在公开精选列表
-    assert len(client.get("/api/resources?status=published").json()) == 0
-    pending_list = client.get("/api/resources?status=pending_review").json()
-    assert len(pending_list) == 1
-    assert pending_list[0]["display_mode"] == "full_text"
-    assert pending_list[0]["primary_category_id"] == think_cat["id"]
-    assert pending_list[0]["tags"] == ["底层思维模型"]
-
-    # 二次同步必须自动去重跳过
-    sync2 = client.post(f"/api/feeds/{feed['id']}/sync", json={"limit": 3, "ai_enrich": True}).json()
-    assert sync2["inserted_pending"] == 0
-    assert sync2["skipped_duplicate"] == 1
-    _ = url_fetcher
 
 

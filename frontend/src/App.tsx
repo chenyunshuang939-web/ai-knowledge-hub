@@ -2,7 +2,6 @@
 import { requestJson, STORAGE_USER_KEY } from './api';
 import { CategoryTagNav } from './components/CategoryTagNav';
 import { DilemmaMatcher } from './components/DilemmaMatcher';
-import { FeedCurationPanel } from './components/FeedCurationPanel';
 import { HeaderBar } from './components/HeaderBar';
 import { ReadingModal } from './components/ReadingModal';
 import { ResourceFormSection } from './components/ResourceFormSection';
@@ -668,20 +667,6 @@ export default function App() {
         onToggleOpen={() => setFormOpen((prev) => !prev)}
         onCancelEdit={handleCancelEdit}
         onSaved={handleResourceSaved}
-      />
-
-      <FeedCurationPanel
-        categories={categories}
-        onSynced={async () => {
-          await fetchPendingCount();
-          if (reviewStatusTab === 'pending_review') {
-            await loadAll(selectedCategoryId, selectedTag, appliedQuery);
-          }
-        }}
-        onOpenPendingQueue={() => {
-          setBookmarkFilter('none');
-          setReviewStatusTab('pending_review');
-        }}
       />
 
       <ResourceList

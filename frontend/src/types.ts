@@ -48,37 +48,6 @@ export interface UrlMetadataResponse {
   ai_enriched: boolean;
 }
 
-export interface RssSourceItem {
-  id: number;
-  name: string;
-  feed_url: string;
-  default_primary_category_id: number | null;
-  default_primary_category_name: string;
-  default_tags: string[];
-  enabled: boolean;
-  last_fetched_at: string | null;
-  last_status: string;
-}
-
-export interface FeedSyncEntryResult {
-  title: string;
-  url: string;
-  status: string;
-  resource_id: number | null;
-  extraction_method: string;
-  detail: string;
-}
-
-export interface FeedSyncResponse {
-  feed_id: number | null;
-  feed_name: string;
-  fetched: number;
-  inserted_pending: number;
-  skipped_duplicate: number;
-  failed: number;
-  entries: FeedSyncEntryResult[];
-}
-
 export interface CommentItem {
   id: number;
   resource_id: number;
