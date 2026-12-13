@@ -157,9 +157,13 @@ export default function App() {
     setLoadError('');
     try {
       const resolvedUserId = userId ?? (await fetchDefaultUserId());
+      const isHome = bmFilter === 'none' && status === 'published';
+      const effectiveCatId = isHome ? categoryId : null;
+      const effectiveTag = isHome ? tag : null;
+      const effectiveQuery = isHome ? query : '';
       const [, loadedResources] = await Promise.all([
         fetchNavigation(categoryId),
-        fetchResources(categoryId, tag, query, resolvedUserId, sort, status, bmFilter),
+        fetchResources(effectiveCatId, effectiveTag, effectiveQuery, resolvedUserId, sort, status, bmFilter),
         fetchPendingCount(),
         fetchBookmarkCounts(resolvedUserId),
       ]);
@@ -249,6 +253,7 @@ export default function App() {
   }, [currentUserId]);
 
   const selectedCategory = categories.find((c) => c.id === selectedCategoryId) ?? null;
+  const isHomeView = bookmarkFilter === 'none' && reviewStatusTab === 'published';
 
   const handleSelectCategory = (categoryId: number | null) => {
     setSelectedCategoryId(categoryId);
@@ -256,6 +261,8 @@ export default function App() {
   };
 
   const handleCardTagClick = (tagName: string) => {
+    setBookmarkFilter('none');
+    setReviewStatusTab('published');
     if (selectedCategoryId !== null && !tags.some((t) => t.name === tagName)) {
       setSelectedCategoryId(null);
     }
@@ -471,16 +478,18 @@ export default function App() {
         onToggleBookmarkTab={handleToggleBookmarkTab}
       />
 
-      <CategoryTagNav
-        categories={categories}
-        tags={tags}
-        selectedCategoryId={selectedCategoryId}
-        selectedTag={selectedTag}
-        loading={loading}
-        loadError={loadError}
-        onSelectCategory={handleSelectCategory}
-        onSelectTag={setSelectedTag}
-      />
+      {isHomeView && (
+        <CategoryTagNav
+          categories={categories}
+          tags={tags}
+          selectedCategoryId={selectedCategoryId}
+          selectedTag={selectedTag}
+          loading={loading}
+          loadError={loadError}
+          onSelectCategory={handleSelectCategory}
+          onSelectTag={setSelectedTag}
+        />
+      )}
 
       {loadError && (
         <div role="alert" style={{ padding: '16px', background: '#fff1f2', marginBottom: '20px', borderRadius: '8px' }}>
@@ -491,29 +500,33 @@ export default function App() {
         </div>
       )}
 
-      <DilemmaMatcher
-        currentUserId={currentUserId}
-        searchQuery={searchQuery}
-        appliedQuery={appliedQuery}
-        onSearchQueryChange={setSearchQuery}
-        onApplyKeywordSearch={setAppliedQuery}
-        onSelectTag={handleCardTagClick}
-        onOpenResource={setSelectedItem}
-        onOpenResourceById={handleOpenResourceById}
-      />
+      {isHomeView && (
+        <DilemmaMatcher
+          currentUserId={currentUserId}
+          searchQuery={searchQuery}
+          appliedQuery={appliedQuery}
+          onSearchQueryChange={setSearchQuery}
+          onApplyKeywordSearch={setAppliedQuery}
+          onSelectTag={handleCardTagClick}
+          onOpenResource={setSelectedItem}
+          onOpenResourceById={handleOpenResourceById}
+        />
+      )}
 
-      <ResourceFormSection
-        key={`${editingResource?.id ?? 'new'}-${selectedCategoryId ?? 'all'}`}
-        formOpen={formOpen}
-        editingResource={editingResource}
-        categories={categories}
-        selectedCategory={selectedCategory}
-        selectedCategoryId={selectedCategoryId}
-        currentUserId={currentUserId}
-        onToggleOpen={() => setFormOpen((prev) => !prev)}
-        onCancelEdit={handleCancelEdit}
-        onSaved={handleResourceSaved}
-      />
+      {(isHomeView || editingResource !== null) && (
+        <ResourceFormSection
+          key={`${editingResource?.id ?? 'new'}-${selectedCategoryId ?? 'all'}`}
+          formOpen={formOpen}
+          editingResource={editingResource}
+          categories={categories}
+          selectedCategory={selectedCategory}
+          selectedCategoryId={selectedCategoryId}
+          currentUserId={currentUserId}
+          onToggleOpen={() => setFormOpen((prev) => !prev)}
+          onCancelEdit={handleCancelEdit}
+          onSaved={handleResourceSaved}
+        />
+      )}
 
       <ResourceList
         reviewStatusTab={reviewStatusTab}

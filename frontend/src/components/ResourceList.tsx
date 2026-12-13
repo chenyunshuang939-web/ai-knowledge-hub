@@ -127,12 +127,10 @@ export function ResourceList({
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '14px' }}>
         <h2 style={{ fontSize: '16px', fontWeight: '600', margin: 0 }}>
           {bookmarkFilter !== 'none'
-            ? '我的收藏清单 · '
+            ? '我的收藏与笔记'
             : reviewStatusTab === 'pending_review'
-              ? '待核验队列 · '
-              : ''}
-          {selectedCategory ? selectedCategory.name : '全部大类'}
-          {selectedTag ? ` / #${selectedTag}` : ''}
+              ? '待核验队列'
+              : `${selectedCategory ? selectedCategory.name : '全部主域'}${selectedTag ? ` / #${selectedTag}` : ''}`}
           （{loading ? '加载中...' : resources.length}）
         </h2>
         <div style={{ display: 'flex', gap: '6px', alignItems: 'center', fontSize: '12px' }}>
