@@ -40,6 +40,8 @@
     container_name: ai_hub_frontend
     ports:
       - "${FRONTEND_PORT:-18080}:80"
+    volumes:
+      - ./frontend/dist:/usr/share/nginx/html:ro
     depends_on:
       - backend
 
