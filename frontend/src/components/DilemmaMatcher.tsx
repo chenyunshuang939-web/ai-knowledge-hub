@@ -4,6 +4,10 @@ import type { RagAskResponse, RecommendResponse, ResourceItem } from '../types';
 
 interface DilemmaMatcherProps {
   currentUserId: number | null;
+  searchQuery: string;
+  appliedQuery: string;
+  onSearchQueryChange: (q: string) => void;
+  onApplyKeywordSearch: (q: string) => void;
   onSelectTag: (tagName: string) => void;
   onOpenResource: (item: ResourceItem) => void;
   onOpenResourceById: (resourceId: number) => Promise<void>;
@@ -11,11 +15,14 @@ interface DilemmaMatcherProps {
 
 export function DilemmaMatcher({
   currentUserId,
+  searchQuery,
+  appliedQuery,
+  onSearchQueryChange,
+  onApplyKeywordSearch,
   onSelectTag,
   onOpenResource,
   onOpenResourceById,
 }: DilemmaMatcherProps) {
-  const [dilemmaQuery, setDilemmaQuery] = useState('');
   const [dilemmaLoading, setDilemmaLoading] = useState(false);
   const [dilemmaError, setDilemmaError] = useState('');
   const [dilemmaResult, setDilemmaResult] = useState<RecommendResponse | null>(null);
@@ -24,14 +31,16 @@ export function DilemmaMatcher({
   const [ragError, setRagError] = useState('');
   const [ragResult, setRagResult] = useState<RagAskResponse | null>(null);
 
-  const handleRecommend = async (e: React.FormEvent) => {
+  const handleKeywordSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const q = dilemmaQuery.trim();
+    onApplyKeywordSearch(searchQuery.trim());
+  };
+
+  const handleRecommend = async () => {
+    const q = searchQuery.trim();
     if (!q) {
       setDilemmaResult(null);
       setDilemmaError('');
-      setRagResult(null);
-      setRagError('');
       return;
     }
     setDilemmaLoading(true);
@@ -49,7 +58,7 @@ export function DilemmaMatcher({
   };
 
   const handleAskRag = async () => {
-    const q = dilemmaQuery.trim();
+    const q = searchQuery.trim();
     if (!q) return;
     setRagLoading(true);
     setRagError('');
@@ -72,61 +81,70 @@ export function DilemmaMatcher({
   };
 
   const handleClear = () => {
-    setDilemmaQuery('');
+    onSearchQueryChange('');
+    onApplyKeywordSearch('');
     setDilemmaResult(null);
     setDilemmaError('');
     setRagResult(null);
     setRagError('');
   };
 
+  const hasAnyActive = Boolean(searchQuery || appliedQuery || dilemmaResult || ragResult);
+
   return (
-    <section className="jade-panel-accent" style={{ padding: '18px 20px', marginBottom: '22px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
-        <div>
-          <h2 style={{ fontSize: '16px', margin: '0 0 2px 0', color: '#1e3a8a' }}>
-            困境智能匹配 &amp; RAG 行动清单
-          </h2>
-          <p style={{ fontSize: '12px', margin: 0, color: '#475569' }}>
-            支持本地毫秒级混合切片检索，以及基于 DeepSeek（严格绑定站内已核验原文引用与无依据拒答）生成行动建议。
-          </p>
-        </div>
+    <section className="jade-panel-accent" style={{ padding: '18px 20px', marginBottom: '24px' }}>
+      <div style={{ marginBottom: '10px' }}>
+        <h2 style={{ fontSize: '16px', margin: '0 0 2px 0', color: '#1e3a8a' }}>
+          统一检索与 AI 溯源问答
+        </h2>
+        <p style={{ fontSize: '12px', margin: 0, color: '#475569' }}>
+          一个入口同时支持：站内列表筛选（回车 / 站内搜索）、本地毫秒级切片检索，以及基于 DeepSeek 的强引用行动建议。
+        </p>
       </div>
 
-      <form onSubmit={handleRecommend} style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+      <form onSubmit={handleKeywordSubmit} style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
         <input
           type="text"
           className="jade-input"
-          value={dilemmaQuery}
-          onChange={(e) => setDilemmaQuery(e.target.value)}
-          aria-label="输入你的具体困境"
-          placeholder="例如：白天老是被会议打断写不了代码、看了很多书却记不住、和伴侣一沟通就吵架..."
+          value={searchQuery}
+          onChange={(e) => onSearchQueryChange(e.target.value)}
+          aria-label="搜索站内知识或输入具体困惑"
+          placeholder="输入关键词筛选列表（支持空格多词），或描述具体困惑进行切片检索 / AI 解答..."
           style={{ flex: 1, minWidth: '240px', padding: '10px 14px', fontSize: '14px' }}
         />
         <button
           type="submit"
           className="jade-btn-primary"
-          disabled={dilemmaLoading}
-          style={{ padding: '10px 16px' }}
+          style={{ padding: '10px 15px' }}
+        >
+          站内搜索
+        </button>
+        <button
+          type="button"
+          className="jade-btn"
+          disabled={dilemmaLoading || !searchQuery.trim()}
+          onClick={handleRecommend}
+          style={{ padding: '10px 15px', color: '#1d4ed8', fontWeight: 500, cursor: dilemmaLoading || !searchQuery.trim() ? 'not-allowed' : 'pointer' }}
         >
           {dilemmaLoading ? '检索中...' : '切片检索'}
         </button>
         <button
           type="button"
           className="jade-btn-emerald"
-          disabled={ragLoading || !dilemmaQuery.trim()}
+          disabled={ragLoading || !searchQuery.trim()}
           onClick={handleAskRag}
-          style={{ padding: '10px 16px', cursor: ragLoading || !dilemmaQuery.trim() ? 'not-allowed' : 'pointer', fontWeight: 600 }}
+          style={{ padding: '10px 15px', cursor: ragLoading || !searchQuery.trim() ? 'not-allowed' : 'pointer', fontWeight: 600 }}
         >
-          {ragLoading ? 'DeepSeek 综合中...' : '✨ AI 综合解答'}
+          {ragLoading ? '综合解答中...' : '✨ AI 解答'}
         </button>
-        {(dilemmaQuery || dilemmaResult || ragResult) && (
+        {hasAnyActive && (
           <button
             type="button"
             className="jade-btn"
             onClick={handleClear}
             style={{ padding: '10px 14px' }}
           >
-            清空
+            重置
           </button>
         )}
       </form>
@@ -279,9 +297,6 @@ export function DilemmaMatcher({
                       <span style={{ fontSize: '11px', padding: '1px 6px', borderRadius: '6px', backgroundColor: '#eff6ff', color: '#1d4ed8' }}>
                         RRF 分 {entry.score}
                       </span>
-                      {entry.resource.avg_score !== null && (
-                        <span style={{ fontSize: '11px', color: '#b45309' }}>★ {entry.resource.avg_score}</span>
-                      )}
                     </div>
                     <div style={{ fontSize: '12px', color: '#475569', marginBottom: '4px' }}>{entry.resource.summary}</div>
                     {entry.matched_chunks.length > 0 && (

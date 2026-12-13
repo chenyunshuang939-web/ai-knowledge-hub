@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useRef, useState } from 'react';
+﻿import { useEffect, useRef, useState } from 'react';
 import { requestJson, STORAGE_USER_KEY } from './api';
 import { CategoryTagNav } from './components/CategoryTagNav';
 import { DilemmaMatcher } from './components/DilemmaMatcher';
@@ -25,7 +25,6 @@ export default function App() {
   const pendingDeepLinkRef = useRef<number | null>(initialUrlState.resourceId);
   const skipNextPushRef = useRef(true);
 
-  const [users, setUsers] = useState<UserItem[]>([]);
   const [currentUserId, setCurrentUserId] = useState<number | null>(() => {
     const saved = localStorage.getItem(STORAGE_USER_KEY);
     const parsed = saved ? Number(saved) : NaN;
@@ -56,9 +55,8 @@ export default function App() {
   const [ratingLoadingId, setRatingLoadingId] = useState<number | null>(null);
   const [bookmarkLoadingId, setBookmarkLoadingId] = useState<number | null>(null);
 
-  const fetchUsers = async (): Promise<number | null> => {
-    const data = await requestJson<UserItem[]>('/users', undefined, '获取用户失败');
-    setUsers(data);
+  const fetchDefaultUserId = async (): Promise<number | null> => {
+    const data = await requestJson<UserItem[]>('/users', undefined, '获取默认身份失败');
     if (data.length === 0) return null;
     const valid = currentUserId !== null && data.some((u) => u.id === currentUserId);
     const activeId = valid ? currentUserId : data[0].id;
@@ -158,10 +156,7 @@ export default function App() {
     setLoading(true);
     setLoadError('');
     try {
-      const resolvedUserId = userId ?? (await fetchUsers());
-      if (users.length === 0 && userId !== null) {
-        await fetchUsers();
-      }
+      const resolvedUserId = userId ?? (await fetchDefaultUserId());
       const [, loadedResources] = await Promise.all([
         fetchNavigation(categoryId),
         fetchResources(categoryId, tag, query, resolvedUserId, sort, status, bmFilter),
@@ -265,102 +260,6 @@ export default function App() {
       setSelectedCategoryId(null);
     }
     setSelectedTag(tagName);
-  };
-
-  const handleCreateCategory = async (name: string) => {
-    try {
-      await requestJson<CategoryItem>(
-        '/categories',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name }),
-        },
-        '创建大类失败'
-      );
-      await fetchNavigation(selectedCategoryId);
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : '创建大类失败');
-      throw err;
-    }
-  };
-
-  const handleCreateTag = async (payload: { name: string; description: string; category_ids: number[] }) => {
-    try {
-      await requestJson<TagItem>(
-        '/tags',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        },
-        '创建标签失败'
-      );
-      await loadAll(selectedCategoryId, selectedTag, appliedQuery);
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : '创建标签失败');
-      throw err;
-    }
-  };
-
-  const handleSaveTagCategories = async (tagId: number, categoryIds: number[]) => {
-    try {
-      await requestJson<TagItem>(
-        `/tags/${tagId}/categories`,
-        {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ category_ids: categoryIds }),
-        },
-        '保存标签归属失败'
-      );
-      await loadAll(selectedCategoryId, selectedTag, appliedQuery);
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : '保存标签归属失败');
-      throw err;
-    }
-  };
-
-  const handleSaveTagDescription = async (tagId: number, description: string) => {
-    try {
-      await requestJson<TagItem>(
-        `/tags/${tagId}`,
-        {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ description }),
-        },
-        '保存标签定义失败'
-      );
-      await fetchNavigation(selectedCategoryId);
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : '保存标签定义失败');
-      throw err;
-    }
-  };
-
-  const handleSwitchUser = (userId: number) => {
-    setCurrentUserId(userId);
-    localStorage.setItem(STORAGE_USER_KEY, String(userId));
-  };
-
-  const handleCreateUser = async (username: string) => {
-    try {
-      const user = await requestJson<UserItem>(
-        '/users',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username }),
-        },
-        '切换用户失败'
-      );
-      await fetchUsers();
-      handleSwitchUser(user.id);
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : '切换用户失败');
-      throw err;
-    }
   };
 
   const applyRatingUpdate = (summaryData: RatingSummary) => {
@@ -476,15 +375,6 @@ export default function App() {
     }
   };
 
-  const adjustCommentCount = (resourceId: number, delta: number) => {
-    const patch = (item: ResourceItem): ResourceItem =>
-      item.id === resourceId
-        ? { ...item, comment_count: Math.max(0, item.comment_count + delta) }
-        : item;
-    setResources((prev) => prev.map(patch));
-    setSelectedItem((prev) => (prev ? patch(prev) : null));
-  };
-
   const handleDelete = async (id: number) => {
     if (!window.confirm('确定要删除这篇文章吗？')) return;
     try {
@@ -535,11 +425,6 @@ export default function App() {
     }
   };
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    setAppliedQuery(searchQuery.trim());
-  };
-
   const handleToggleBookmarkTab = () => {
     setBookmarkFilter((prev) => {
       if (prev === 'none') {
@@ -584,10 +469,6 @@ export default function App() {
         bookmarkFilter={bookmarkFilter}
         bookmarkTotal={bookmarkCounts.total}
         onToggleBookmarkTab={handleToggleBookmarkTab}
-        users={users}
-        currentUserId={currentUserId}
-        onSwitchUser={handleSwitchUser}
-        onCreateUser={handleCreateUser}
       />
 
       <CategoryTagNav
@@ -599,10 +480,6 @@ export default function App() {
         loadError={loadError}
         onSelectCategory={handleSelectCategory}
         onSelectTag={setSelectedTag}
-        onCreateCategory={handleCreateCategory}
-        onCreateTag={handleCreateTag}
-        onSaveTagCategories={handleSaveTagCategories}
-        onSaveTagDescription={handleSaveTagDescription}
       />
 
       {loadError && (
@@ -616,45 +493,14 @@ export default function App() {
 
       <DilemmaMatcher
         currentUserId={currentUserId}
+        searchQuery={searchQuery}
+        appliedQuery={appliedQuery}
+        onSearchQueryChange={setSearchQuery}
+        onApplyKeywordSearch={setAppliedQuery}
         onSelectTag={handleCardTagClick}
         onOpenResource={setSelectedItem}
         onOpenResourceById={handleOpenResourceById}
       />
-
-      {/* 次要入口：关键词搜索 */}
-      <section className="jade-panel" style={{ padding: '16px 20px', marginBottom: '28px' }}>
-        <form onSubmit={handleSearch} style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-          <input
-            type="text"
-            className="jade-input"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            aria-label="在当前条件下搜索"
-            placeholder="在当前大类/标签下搜索标题、摘要或正文（支持空格多词）..."
-            style={{ flex: 1, minWidth: '220px', padding: '10px 14px', fontSize: '14px' }}
-          />
-          <button
-            type="submit"
-            className="jade-btn-primary"
-            style={{ padding: '10px 20px' }}
-          >
-            搜索
-          </button>
-          {(searchQuery || appliedQuery) && (
-            <button
-              type="button"
-              className="jade-btn"
-              onClick={() => {
-                setSearchQuery('');
-                setAppliedQuery('');
-              }}
-              style={{ padding: '10px 16px' }}
-            >
-              重置
-            </button>
-          )}
-        </form>
-      </section>
 
       <ResourceFormSection
         key={`${editingResource?.id ?? 'new'}-${selectedCategoryId ?? 'all'}`}
@@ -716,7 +562,6 @@ export default function App() {
           onClearRating={handleClearRating}
           onUpsertBookmark={handleUpsertBookmark}
           onRemoveBookmark={handleRemoveBookmark}
-          onAdjustCommentCount={adjustCommentCount}
         />
       )}
     </div>

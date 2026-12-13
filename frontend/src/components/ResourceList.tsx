@@ -280,7 +280,7 @@ export function ResourceList({
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid #f3f4f6', paddingTop: '10px' }}>
                   <span style={{ fontSize: '11px', color: '#9ca3af' }}>
-                    {item.created_at} · 评论 {item.comment_count}
+                    {item.created_at}
                   </span>
                   <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
                     {item.source_url && (
