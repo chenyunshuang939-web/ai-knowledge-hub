@@ -1,78 +1,80 @@
-# 知识精选（AI Knowledge Hub）
+# 知识精选（AI Knowledge Hub V2.0）
 
-一个以**跨大类交叉具体标签**为主要入口、支持**站内 Markdown 排版阅读**与**入库前链接/正文校验**的精选内容库：帮助人在面对学习、工作、心理与生活困惑时，快速找到真正深刻、经过校验且值得精读的内容。
+一个面向个人学习与认知建构的高信噪比全栈知识库：围绕**「高质量有洞见知识的直接陈列」**、**「全网优质内容统一汇聚」**与**「对世界、社会及自我认知与实践的圆满性」**构建，融合 **6 大互斥主域 × 28 个跨领域二级标签**、**本地毫秒级混合切片检索（BM25 + RRF）**与 **DeepSeek 可溯源防幻觉 RAG 问答**。
 
-## 核心能力（Phase 1 已完成）
+---
 
-1. **8 大类 × 36 个交叉细分标签体系**：默认包含「生活」「心理」「工作」「学习」「哲学与精神」「技术与工程」「商业与经济」「人文与社会」，支持新建大类与新建标签；同一具体标签可同时归属多个大类（多对多关联），并支持维护标签的一句话定义与隐藏空标签。
-2. **站内 Markdown 排版阅读 + 版权分级展示**：支持「文章」「精选回答」「视频」「想法」四种形式；公有领域原典与开源资料支持 `full_text` 站内全文排版阅读，版权受限内容在遵守版权前提下展示已校验原文链接与结构化中文精读脉络。
-3. **链接提取与入库前校验防线**：输入原文链接可一键提取标题、作者、简介与 Markdown 正文；入库默认校验链接可访问性，拦截 SSRF 内网地址、硬 `404` 及表面返回 `200` 的软 `404` 空壳页面。
-4. **读者身份、真实评分聚合与评论互动**：支持轻量读者切换/新建；展示真实评分人数、平均分（无人评分时显示“暂无评分”）及“我的评分”，支持按「最新收录 / 评分最高」排序，支持发表与管理个人评论。
-5. **待核验队列（Human-in-the-loop）与外部工作流模板**：提供 `workflows/`（n8n JSON 工作流 + Dify Workflow/OpenAPI 工具定义），所有外部工作流采集条目强制进入 `pending_review` 队列，人工在前端点击「核验发布」前不会污染公开列表、分类计数或推荐结果。
-6. **纯本地离线困境匹配（`/api/recommend`）与评测体系**：在不接入外部大模型 API 与向量依赖的前提下，通过同义扩展 + 跨字段加权 + 评分加权实现自然语言困境匹配，配套 `pytest` 回归测试（6 passed）与 15 题评测脚本（`Hit@3 = 100.00%`、`MRR = 1.0000`）。
+## 核心能力（V2.0 已落地）
 
-当前阶段严格遵守 [AGENTS.md](AGENTS.md) 约束：不接入外部大模型 API 或向量检索依赖，专注纯关系型数据库、校验防线与核心交互体验。
+1. **「6 大互斥主域 × 28 个跨领域二级标签」认知地图**
+   - 覆盖 `物质与自然`、`文明与社会`、`财富与价值`、`思维与认知`、`身心与生命`、`精神与大道` 六大核心主域（数据库 `primary_category_id` 严格单选互斥，计数零膨胀），配合 28 个跨主域关联的二级标签，当前已整理入库 **100 篇精选经典内容**。
+   - 统一白玉玻璃质感（White-Jade Glassmorphism）轻量化界面，主页导航与「我的收藏与笔记」子视图干净隔离。
+2. **统一检索与可溯源 RAG 问答**
+   - **Markdown 结构化切片**：对已发布资源自动按标题与段落切分，当前索引 **214 条上下文切片**（待核验草稿严格隔离）。
+   - **本地混合检索（BM25 + 文档信号 + RRF 融合排序）**：单入口同时支持多级相关性站内列表搜索、毫秒级切片定位与推荐标签引导。
+   - **DeepSeek（`deepseek-flash`）强引用问答**：严格绑定站内 `[S1]` 切片编号并由服务端二次核验，过滤模型幻觉编号；站内无依据问题直接前置拒答（零模型费用）。
+3. **单篇正文抽取、安全校验与人工审核闸门**
+   - 粘贴原文链接支持 **`trafilatura` + `Jina Reader`** 三级正文 Markdown 抽取及可选 **DeepSeek 6×28 自动预归类**。
+   - 内置 SSRF 内网黑名单校验（兼容本地代理 Fake-IP）及硬/软 `404` 反爬壳检测。
+   - 保留 `pending_review → published` 人工审核队列与 [workflows/](workflows/README.md)（n8n / Dify 外部采集工作流模板），防止未核验内容直接污染公开检索池。
+4. **阅读与个人实践闭环**
+   - 站内轻量 `MarkdownRenderer` 排版阅读、URL 查询参数双向同步与单篇直达分享链接、`想看 / 已读·已实践` 打卡、个人实践笔记与个人星级推荐度。
 
-## 配套文档与作品集材料
+---
 
-| 文档 | 说明 |
-| --- | --- |
-| [docs/PRD.md](docs/PRD.md) | 产品需求规格说明书（痛点、主路径、功能规格与验收标准） |
-| [docs/ai-workflow-and-pitfalls.md](docs/ai-workflow-and-pitfalls.md) | 工程踩坑实录（SQL 计数翻倍、Fake-IP、软 404）与 Prompt 模板沉淀 |
-| [docs/portfolio-summary.md](docs/portfolio-summary.md) | 代表性实践作品说明（业务问题、个人独立工作、AI 协同与排错） |
-| [docs/product-plan.md](docs/product-plan.md) | 分步开发路线与技术债治理记录 |
-| [docs/eval-baseline.json](docs/eval-baseline.json) | 15 道真实困惑检索基线评测数据集 |
-| [workflows/README.md](workflows/README.md) | n8n / Dify 外部采集与工具调用工作流模板说明 |
+## 量化评测与工程校验
 
-## 认识项目文件
+- **30 题检索评测基准**（[docs/eval-baseline.json](docs/eval-baseline.json)：25 道站内正例 + 5 道站外必拒答负例，100 篇 / 214 切片）：
+  - 纯关键词搜索（`ILIKE`）：`Hit@3 = 0.00%`、`MRR = 0.0000`
+  - 文档级推荐（`Doc-Only`）：`Hit@3 = 92.00%`、`Recall@5 = 96.00%`、`MRR = 0.9070`
+  - **混合切片 + 文档（`Hybrid BM25+RRF`）**：**`Hit@3 = 100.00%`、`Recall@5 = 100.00%`、`MRR = 0.9533`、`切片溯源率 = 100.00%`**
+- **自动化测试与静态检查**：后端 `pytest` 独立测试库回归用例 **10 passed**，前端 `oxlint` **0 警告 0 错误**、`tsc -b && vite build` 通过，配套 GitHub Actions CI（[.github/workflows/ci.yml](.github/workflows/ci.yml)）。
 
-| 文件 | 用途 |
-| --- | --- |
-| `frontend/src/App.tsx` | 两级标签导航、Markdown 排版阅读器、读者切换、评分/评论、收录校验表单 |
-| `frontend/src/types.ts` | 与后端 Pydantic 模型对齐的 TypeScript 类型定义 |
-| `backend/main.py` | FastAPI 接口、网页正文提取/校验、自动建表与平滑迁移（`ensure_schema`） |
-| `backend/tests/test_api.py` | 基于独立测试库 `knowledge_test_db` 的 `pytest` 接口回归测试 |
-| `backend/tests/eval_search.py` | Phase 1 纯关键词检索 vs 交叉标签引导检索评测脚本（`Hit@3` / `MRR`） |
-| `docker-compose.yml` | 数据库 + 后端 + 前端 Nginx 一键全栈容器编排 |
-| `.github/workflows/ci.yml` | GitHub Actions 自动运行后端 `pytest` 与前端 `lint` / `tsc` / `build` |
+---
 
-## 启动方式
+## 项目目录结构
 
-### 方式一：全栈 Docker Compose 一键启动（推荐展示用）
-确保 Docker Desktop 已启动，在项目根目录运行：
+| 路径 | 职责 |
+| :--- | :--- |
+| `frontend/src/` | React + TypeScript 前端（`App.tsx`、`api.ts`、`types.ts`、`urlState.ts`、`index.css` 及 8 个核心组件） |
+| `backend/main.py` & `db.py` & `schemas.py` | FastAPI 入口、PostgreSQL 16 自动建表与 Pydantic 数据契约 |
+| `backend/routers/` | 模块化路由（`resources.py`、`categories_tags.py`、`interactions.py`、`users.py`） |
+| `backend/services/` | 核心算法与工具（`chunker.py`、`recommender.py`、`rag_service.py`、`url_fetcher.py`） |
+| `backend/scripts/` | 幂等分类迁移脚本（`migrate_taxonomy_v4.py` 等）与数据扩充脚本 |
+| `backend/tests/` | `pytest` 回归测试（`test_api.py`）与检索/RAG 评测脚本（`eval_search.py`、`eval_rag.py`） |
+| `docs/` | [PRD.md](docs/PRD.md)、[portfolio-summary.md](docs/portfolio-summary.md)、[ai-workflow-and-pitfalls.md](docs/ai-workflow-and-pitfalls.md)、[eval-baseline.json](docs/eval-baseline.json) |
+| `workflows/` | [n8n / Dify 外部采集工作流模板](workflows/README.md) |
+| `docker-compose.yml` | PostgreSQL 16 + FastAPI + Nginx 三容器一键编排 |
+
+---
+
+## 快速启动
+
+### 1. 配置环境变量
+复制 `.env.example` 为 `.env`，按需填入 `DEEPSEEK_API_KEY`（未配置时本地混合检索与全部基础功能仍可完整运行）：
+```powershell
+Copy-Item .env.example .env
+```
+
+### 2. Docker Compose 一键启动（推荐）
 ```powershell
 docker compose up -d --build
 ```
 - 前端访问地址：`http://localhost:18080`
 - 后端接口文档：`http://localhost:8000/docs`
 
-### 方式二：本地前后端热更新开发
-1. 仅启动数据库：`docker compose up -d db`
-2. 安装并启动后端：
-   ```powershell
-   backend\venv\Scripts\python.exe -m pip install -r backend/requirements-dev.txt
-   backend\venv\Scripts\python.exe -m uvicorn main:app --app-dir backend --reload --port 8000
-   ```
-3. 另开终端启动前端（`http://localhost:5173`）：
-   ```powershell
-   cd frontend
-   npm install
-   npm run dev -- --port 5173
-   ```
-
-## 运行测试与评测基线（需先启动 PostgreSQL）
-
+### 3. 本地开发与运行测试
 ```powershell
-# 运行后端自动化测试（自动隔离使用 knowledge_test_db，不污染主库数据）
+# 后端 10 项回归测试（独立测试库 knowledge_test_db，不污染主库）
 backend\venv\Scripts\python.exe -m pytest backend/tests -v
 
-# 运行 15 题检索基线评测（Hit@3 与 MRR）
+# 30 题检索评测基准（Hit@3 / Recall@5 / MRR）
 backend\venv\Scripts\python.exe backend/tests/eval_search.py
 
-# 运行前端静态检查与构建
+# 前端静态检查与生产构建
 cd frontend
 npm run lint
 npm run build
 ```
 
-当前为本地/原型演示版本，尚未接入密码认证与公开部署权限隔离；公开部署前需先完成用户鉴权改造。
+> 安全说明：`.env` 已在 `.gitignore` 中严格忽略，严禁将任何真实 API Key 提交至代码仓库。
